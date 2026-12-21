@@ -101,6 +101,8 @@ export function Progress() {
       <OctavePairs stats={s.octaveStats} />
       {hl.length > 1 && <ThresholdChart points={hl} />}
       <SettleTrend attempts={attempts} />
+      <FirstNoteTrend attempts={attempts} />
+      <ColdTrend attempts={attempts} />
       <Bests bests={s.bests} />
       {ranges.length > 0 && <RangeHistory history={ranges} />}
     </main>
@@ -244,47 +246,103 @@ function OctavePairs({ stats }: { stats: Record<string, { n: number; ok: number 
 }
 
 function SettleTrend({ attempts }: { attempts: Attempt[] }) {
+  return (
+    <WeeklyTrend
+      attempts={attempts}
+      title="Time to lock on"
+      aria="Median settle time per week, lower is better"
+      caption="Median time from your first sound to a steady match, per week. Lower is better."
+      value={(a) => (a.result === 'success' && a.settleMs != null && (a.module === 'pitch-match' || a.module === 'octave-jump') ? a.settleMs : null)}
+      fmt={(v) => `${(v / 1000).toFixed(1)}s`}
+    />
+  );
+}
+
+/** How close the first 300 ms of each Pitch Match note lands, before the needle can help. */
+function FirstNoteTrend({ attempts }: { attempts: Attempt[] }) {
+  return (
+    <WeeklyTrend
+      attempts={attempts}
+      title="First note"
+      aria="Median first-note distance from the target per week, lower is better"
+      caption="How far your first moment of each Pitch Match note lands from the target, before you adjust. Median per week. Lower is better."
+      value={(a) => (a.module === 'pitch-match' && a.probe == null && a.firstNoteCents != null ? Math.abs(a.firstNoteCents) : null)}
+      fmt={(v) => `${Math.round(v)}¢`}
+    />
+  );
+}
+
+/** The daily no-help check: sung with no needle, trace or doubling. */
+function ColdTrend({ attempts }: { attempts: Attempt[] }) {
+  return (
+    <WeeklyTrend
+      attempts={attempts}
+      title="Without help"
+      aria="Median distance from the target on the daily no-help check, per week, lower is better"
+      caption="Your daily no-help check: three notes with no needle or trace. Median distance from the note, per week. Lower is better."
+      value={(a) => (a.probe === 'cold' && a.absCents != null ? a.absCents : null)}
+      fmt={(v) => `${Math.round(v)}¢`}
+    />
+  );
+}
+
+function WeeklyTrend({
+  attempts,
+  title,
+  aria,
+  caption,
+  value,
+  fmt,
+}: {
+  attempts: Attempt[];
+  title: string;
+  aria: string;
+  caption: string;
+  value: (a: Attempt) => number | null;
+  fmt: (v: number) => string;
+}) {
   const today = dateKey();
-  const weeks: { ws: string; ms: number }[] = [];
+  const weeks: { ws: string; v: number }[] = [];
   for (let i = 11; i >= 0; i--) {
     const ws = addDays(weekStart(today), -7 * i);
     const t0 = startOfDayMs(ws);
     const t1 = startOfDayMs(addDays(ws, 7));
     const xs = attempts
-      .filter((a) => a.ts >= t0 && a.ts < t1 && a.result === 'success' && a.settleMs != null && (a.module === 'pitch-match' || a.module === 'octave-jump'))
-      .map((a) => a.settleMs!)
+      .filter((a) => a.ts >= t0 && a.ts < t1)
+      .map(value)
+      .filter((v): v is number => v != null)
       .sort((a, b) => a - b);
-    if (xs.length >= 3) weeks.push({ ws, ms: xs[Math.floor(xs.length / 2)] });
+    if (xs.length >= 3) weeks.push({ ws, v: xs[Math.floor(xs.length / 2)] });
   }
   if (weeks.length < 2) return null;
   const W = 300;
   const H = 120;
-  const max = Math.max(...weeks.map((w) => w.ms)) * 1.15;
+  const max = Math.max(...weeks.map((w) => w.v)) * 1.15 || 1;
   const x = (i: number) => 30 + (i * (W - 40)) / Math.max(1, weeks.length - 1);
-  const y = (ms: number) => H - 18 - (ms / max) * (H - 30);
+  const y = (v: number) => H - 18 - (v / max) * (H - 30);
   return (
     <section className="card">
-      <h3>Time to lock on</h3>
-      <svg viewBox={`0 0 ${W} ${H}`} className="chart" aria-label="Median settle time per week, lower is better">
+      <h3>{title}</h3>
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart" aria-label={aria}>
         {[0.25, 0.5, 0.75].map((f) => (
           <g key={f}>
             <line x1={28} x2={W} y1={y(max * f)} y2={y(max * f)} stroke="var(--grid)" />
             <text x={0} y={y(max * f) + 3} fontSize={9} fill="var(--muted)">
-              {((max * f) / 1000).toFixed(1)}s
+              {fmt(max * f)}
             </text>
           </g>
         ))}
-        <path d={weeks.map((w, i) => `${i ? 'L' : 'M'}${x(i)},${y(w.ms)}`).join('')} fill="none" stroke="var(--chart)" strokeWidth={2} />
+        <path d={weeks.map((w, i) => `${i ? 'L' : 'M'}${x(i)},${y(w.v)}`).join('')} fill="none" stroke="var(--chart)" strokeWidth={2} />
         {weeks.map((w, i) => (
           <g key={w.ws}>
-            <circle cx={x(i)} cy={y(w.ms)} r={2.5} fill="var(--chart)" />
+            <circle cx={x(i)} cy={y(w.v)} r={2.5} fill="var(--chart)" />
             <text x={x(i)} y={H - 2} fontSize={8} fill="var(--muted)" textAnchor={i === weeks.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}>
               {new Date(startOfDayMs(w.ws)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
             </text>
           </g>
         ))}
       </svg>
-      <p className="muted small">Median time from your first sound to a steady match, per week. Lower is better.</p>
+      <p className="muted small">{caption}</p>
     </section>
   );
 }

@@ -72,8 +72,10 @@ export function themeWeights(theme: Theme, rand: () => number): Record<DrillType
     w.drone = 6;
     w.ladder = 3;
   } else if (theme === 'ear') {
-    for (const t of EAR_TYPES) w[t] *= 3;
-    for (const t of SING_TYPES) w[t] *= 0.5;
+    // Ear-led but not ear-only: about 45% singing. Hearing practice alone
+    // doesn't make singing more accurate (Zarate et al. 2010).
+    for (const t of EAR_TYPES) w[t] *= 1.5;
+    for (const t of SING_TYPES) w[t] *= 0.8;
   } else {
     for (const t of Object.keys(w) as DrillType[]) w[t] = 0.5 + rand() * 3;
   }
@@ -134,7 +136,24 @@ export function buildSession(o: BuildOptions): SessionPlan {
     let sum3 = rounds.reduce((x, r) => x + r.seconds, 0);
     while (sum3 > total + 30 && rounds.length > 2 && !rounds[rounds.length - 1].bonus) sum3 -= rounds.pop()!.seconds;
   }
+  if (!o.silent && o.minutes >= 5) ensureSinging(rounds, weights, o.rand);
   return { theme, minutes: o.minutes, rounds, silent: !!o.silent };
+}
+
+/** Minimum singing rounds in a non-silent session of 5+ minutes. */
+export const MIN_SING_ROUNDS = 2;
+
+/** Swap ear rounds for singing rounds until there are at least MIN_SING_ROUNDS, never repeating a neighbour. */
+function ensureSinging(rounds: Round[], weights: Record<DrillType, number>, rand: () => number) {
+  let sing = rounds.filter((r) => (SING_TYPES as RoundType[]).includes(r.type)).length;
+  for (let i = rounds.length - 1; i >= 0 && sing < MIN_SING_ROUNDS; i--) {
+    if (!isEar(rounds[i].type)) continue;
+    const near = [rounds[i - 1]?.type, rounds[i + 1]?.type];
+    const pool = SING_TYPES.filter((t) => !near.includes(t));
+    if (!pool.length) continue;
+    rounds[i] = { ...rounds[i], type: pick(pool, (t) => weights[t], rand) };
+    sing++;
+  }
 }
 
 function pick<T>(items: T[], w: (t: T) => number, rand: () => number): T {

@@ -1,6 +1,8 @@
 // Adaptive staircase for pitch discrimination (Higher or lower?).
-// 2-down / 1-up converges on ~70.7% correct. Steps are multiplicative so the
-// staircase moves quickly from 100¢ down to a few cents.
+// 2-down / 1-up with equal steps converges on ~70.7% correct. Our steps are
+// unequal (x0.75 down, x1.5 up), which moves the balance point to where
+// p² · ln(1/0.75) = (1 − p²) · ln(1.5), i.e. p ≈ 76.5% correct. Steps are
+// multiplicative so the staircase moves quickly from 100¢ down to a few cents.
 
 export interface Staircase {
   /** current difference in cents */
@@ -59,4 +61,28 @@ export function thresholdEstimate(s: Staircase, cfg: StaircaseConfig = DEFAULT_S
   const r = s.reversals.slice(-cfg.reversalsForEstimate);
   if (r.length < 4) return null;
   return Math.exp(r.reduce((a, b) => a + Math.log(b), 0) / r.length);
+}
+
+/** After this long away, start a fresh set of reversals (the old ones no longer describe you). */
+export const STAIRCASE_STALE_MS = 3 * 86400e3;
+
+/**
+ * Resume a saved staircase so reversals pool across rounds and visits.
+ * After 3 days away it starts fresh reversals, but from the last difference.
+ */
+export function resumeStaircase(
+  saved: { state: Staircase; ts: number } | null,
+  now: number,
+  fallbackDelta: number | null,
+  cfg: StaircaseConfig = DEFAULT_STAIRCASE,
+): Staircase {
+  if (saved && now - saved.ts < STAIRCASE_STALE_MS) return saved.state;
+  return newStaircase(cfg, saved?.state.delta ?? fallbackDelta ?? cfg.start);
+}
+
+/** Add a threshold point, keeping one point per day (the latest estimate wins). */
+export function upsertDailyPoint<P extends { ts: number }>(points: P[], point: P, dayOf: (ts: number) => string, max = 500): P[] {
+  const last = points[points.length - 1];
+  const base = last && dayOf(last.ts) === dayOf(point.ts) ? points.slice(0, -1) : points;
+  return [...base, point].slice(-max);
 }

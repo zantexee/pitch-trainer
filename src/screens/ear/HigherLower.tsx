@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { engine } from '../../audio';
 import { playFreq } from '../../audio/synth';
 import { getSettings, updateSettings } from '../../lib/settings';
-import { appendList, loadList, saveAttempt } from '../../db/db';
-import { DEFAULT_STAIRCASE, newStaircase, stepStaircase, thresholdEstimate, type Staircase } from '../../engine/staircase';
+import { loadList, putList, saveAttempt } from '../../db/db';
+import { keyFromMs } from '../../engine/dates';
+import { resumeStaircase, stepStaircase, thresholdEstimate, upsertDailyPoint, type Staircase } from '../../engine/staircase';
 import { useAutoStart } from '../../lib/embed';
 import { recordBest } from '../../lib/bests';
 import { Answers, EarShell, FeedbackLine, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
@@ -17,8 +18,18 @@ export interface Point {
   threshold: number;
 }
 
+/** Record today's threshold estimate: one chart point per day. */
+async function saveDailyPoint(point: Point): Promise<Point[]> {
+  const list = upsertDailyPoint(await loadList<Point>('hlHistory'), point, keyFromMs);
+  await putList('hlHistory', list);
+  return list;
+}
+
 export function HigherLower() {
-  const [sc, setSc] = useState<Staircase>(() => newStaircase(DEFAULT_STAIRCASE, getSettings().hlDelta ?? DEFAULT_STAIRCASE.start));
+  const [sc, setSc] = useState<Staircase>(() => {
+    const st = getSettings();
+    return resumeStaircase(st.hlStaircase, Date.now(), st.hlDelta);
+  });
   const [trial, setTrial] = useState<{ base: number; dir: Dir; delta: number } | null>(null);
   const [fb, setFb] = useState<Feedback>(null);
   const [chosen, setChosen] = useState<Dir | null>(null);
@@ -34,7 +45,7 @@ export function HigherLower() {
     void loadList<Point>('hlHistory').then(setHistory);
     return () => {
       const est = thresholdEstimate(scRef.current);
-      if (est != null) void appendList<Point>('hlHistory', { ts: Date.now(), threshold: est });
+      if (est != null) void saveDailyPoint({ ts: Date.now(), threshold: est });
     };
   }, []);
 
@@ -64,14 +75,14 @@ export function HigherLower() {
     setFb({ correct, answer: trial.dir });
     const ns = stepStaircase(sc, correct);
     setSc(ns);
-    updateSettings({ hlDelta: ns.delta });
+    updateSettings({ hlDelta: ns.delta, hlStaircase: { state: ns, ts: Date.now() } });
     setTally((x) => ({ n: x.n + 1, ok: x.ok + (correct ? 1 : 0) }));
     void saveAttempt({ ts: Date.now(), module: 'ear-higher-lower', target: `${Math.round(trial.delta)}¢`, result: correct ? 'success' : 'miss', centsError: trial.delta, octaveError: 0, settleMs: null, stability: null, difficulty: { delta: trial.delta } });
     const finished = round.record({ correct, tags: hlTags(trial.delta, trial.dir, trial.base) });
     if (ns.trials % 15 === 0 || finished) {
       const est = thresholdEstimate(ns);
       if (est != null) {
-        void appendList<Point>('hlHistory', { ts: Date.now(), threshold: est }).then(setHistory);
+        void saveDailyPoint({ ts: Date.now(), threshold: est }).then(setHistory);
         if (recordBest('hlThreshold', Math.round(est * 10) / 10, 'min')) setPb(`New best threshold: ${est.toFixed(1)}¢`);
       }
     }
@@ -159,7 +170,7 @@ export function ThresholdChart({ points }: { points: Point[] }) {
           <circle key={i} cx={x(i)} cy={ly(p.threshold)} r={2.5} fill="var(--blue)" />
         ))}
       </svg>
-      <p className="muted small">Lower is better. Each point is a session estimate.</p>
+      <p className="muted small">Lower is better. One point per day.</p>
     </section>
   );
 }
