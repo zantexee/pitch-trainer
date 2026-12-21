@@ -5,6 +5,7 @@ import type { DroneMode } from '../audio/drone';
 import type { VoiceRange } from '../lib/range';
 import type { AdaptiveState } from '../engine/adaptive';
 import type { SavedSession } from '../engine/session';
+import type { Staircase } from '../engine/staircase';
 
 // All local data lives in IndexedDB. Nothing is uploaded anywhere.
 
@@ -36,6 +37,10 @@ export interface Settings {
   labelMode: 'names' | 'degrees' | 'solfege';
   /** last Higher-or-lower difference, so the staircase resumes where it left off */
   hlDelta: number | null;
+  /** full Higher-or-lower staircase (reversals pooled across rounds) and when it was last used */
+  hlStaircase: { state: Staircase; ts: number } | null;
+  /** today's unaided Pitch Match check: how many of its trials are done */
+  coldCheck: { date: string; done: number } | null;
   /** trials per ear-drill round; 0 = unlimited */
   earRoundLength: number;
   earDegree: AdaptiveState | null;
@@ -97,6 +102,8 @@ export const DEFAULT_SETTINGS: Settings = {
   ladderKey: 'cadence',
   labelMode: 'names',
   hlDelta: null,
+  hlStaircase: null,
+  coldCheck: null,
   earRoundLength: 20,
   earDegree: null,
   earInterval: null,
@@ -142,6 +149,12 @@ export interface Attempt {
   settleMs: number | null;
   stability: number | null;
   difficulty: Record<string, number | string>;
+  /** Pitch Match: median signed cents over the first 300 ms after the scoop (from Dec 2026). */
+  firstNoteCents?: number | null;
+  /** Pitch Match: mean |cents| after the scoop (from Dec 2026). */
+  absCents?: number | null;
+  /** Set on unaided check trials ('cold'); those don't move levels or note history. */
+  probe?: string;
 }
 
 export const db = new Dexie('pitch-trainer') as Dexie & {
@@ -189,6 +202,10 @@ export async function appendList<T>(key: string, item: T, max = 500): Promise<T[
   const list = [...(await loadList<T>(key)), item].slice(-max);
   await db.kv.put({ key, value: list });
   return list;
+}
+
+export async function putList<T>(key: string, list: T[]): Promise<void> {
+  await db.kv.put({ key, value: list });
 }
 
 export async function saveAttempt(a: Omit<Attempt, 'id'>): Promise<void> {

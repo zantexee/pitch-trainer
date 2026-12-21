@@ -16,6 +16,7 @@ import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
+import { dateKey } from '../engine/dates';
 import { weakness } from '../engine/weights';
 import { TIMBRES } from '../audio/synth';
 import { PitchTrace } from '../ui/PitchTrace';
@@ -29,8 +30,18 @@ export const PM_LEVERS: LeverDef<unknown>[] = [
   { id: 'hold', label: 'Hold', steps: [500, 1000, 1500, 2000] },
   { id: 'gap', label: 'Memory gap', steps: [300, 1000, 2000, 3000] },
   { id: 'spread', label: 'Note spread', steps: [3, 5, 7, 12] },
-  { id: 'timbres', label: 'Timbres', steps: [['bright'], ['bright', 'pure'], ['bright', 'pure', 'pad', 'organ', 'choir']] },
+  // Voice-like targets first: people match a voice more easily than a plain
+  // tone (Watts & Hall 2008; Lévêque et al. 2012). The sine comes last.
+  { id: 'timbres', label: 'Timbres', steps: [['choir', 'bright'], ['choir', 'bright', 'organ'], ['choir', 'bright', 'organ', 'pad', 'pure']] },
 ];
+
+/** Unaided check: the first few Pitch Match trials of the day in a session, with no needle, trace, doubling or chime. */
+export const COLD_CHECK_TRIALS = 3;
+
+function coldLeft(st: { coldCheck: { date: string; done: number } | null }, today: string): number {
+  const done = st.coldCheck?.date === today ? st.coldCheck.done : 0;
+  return Math.max(0, COLD_CHECK_TRIALS - done);
+}
 
 const DOUBLING_LEVELS = [0.35, 0.18, 0.08];
 
@@ -45,6 +56,8 @@ interface Trial {
   earsOnly: boolean;
   doubling: number | null;
   newSound?: boolean;
+  /** unaided check trial: no help while singing, doesn't move levels or note history */
+  cold: boolean;
 }
 
 interface Outcome {
@@ -96,6 +109,7 @@ export function PitchMatch() {
   function makeTrial(): Trial {
     const st = getSettings();
     const ad = st.pitchMatch ?? initialState(PM_LEVERS);
+    const cold = !!embed && !embed.bonus && coldLeft(st, dateKey()) > 0;
     const spread = leverValue(PM_LEVERS, ad, 'spread') as number;
     const timbres = leverValue(PM_LEVERS, ad, 'timbres') as Timbre[];
     // Weak-spot targeting: notes you've missed come up more often.
@@ -104,7 +118,7 @@ export function PitchMatch() {
     const name = midiToName(midi);
     const hist = st.noteHistory[name] ?? [];
     const reliable = hist.length >= 3 && hist.slice(-3).every(Boolean);
-    const earsOnly = embed?.bonus === 'ears-only' || (reliable && Math.random() < 0.35);
+    const earsOnly = cold || embed?.bonus === 'ears-only' || (reliable && Math.random() < 0.35);
     let timbre = timbres[Math.floor(Math.random() * timbres.length)];
     let newSound = false;
     if (embed?.bonus === 'new-timbre') {
@@ -114,7 +128,7 @@ export function PitchMatch() {
         newSound = true;
       }
     }
-    const doubling = st.headphones && hist.length < DOUBLING_LEVELS.length ? DOUBLING_LEVELS[hist.length] : null;
+    const doubling = !cold && st.headphones && hist.length < DOUBLING_LEVELS.length ? DOUBLING_LEVELS[hist.length] : null;
     return {
       midi,
       timbre,
@@ -124,11 +138,12 @@ export function PitchMatch() {
       gap: leverValue(PM_LEVERS, ad, 'gap') as number,
       earsOnly,
       doubling,
+      cold,
     };
   }
 
   function playTarget(t: Trial): Voice {
-    return playNote(engine, t.midi, getSettings().a4, { timbre: t.timbre, duration: 1.2 });
+    return playNote(engine, t.midi, getSettings().a4, { timbre: t.timbre, duration: 1.2, steady: true });
   }
 
   async function runTrial() {
@@ -149,13 +164,14 @@ export function PitchMatch() {
       setPhase('gap');
       await sleep(t.gap, ac.signal);
       setPhase('sing');
-      if (t.doubling != null) doubler = playNote(engine, t.midi, a4, { timbre: t.timbre, velocity: t.doubling, blocksMic: false, attack: 0.1 });
+      if (t.doubling != null) doubler = playNote(engine, t.midi, a4, { timbre: t.timbre, velocity: t.doubling, blocksMic: false, attack: 0.1, steady: true });
       const res = await listen(targetHz, {
         toleranceCents: t.tol,
         holdMs: t.hold,
         maxMs: t.hold + 4500,
         silenceEndMs: 800,
         record: true,
+        chime: !t.cold,
         signal: ac.signal,
         onUpdate: (st) => setLive(st),
       });
@@ -163,12 +179,20 @@ export function PitchMatch() {
       if (res.aborted) return;
       const success = res.score.locked;
       const st = getSettings();
-      const { state, change } = recordOutcome(st.pitchMatch ?? initialState(PM_LEVERS), PM_LEVERS, success);
       const name = midiToName(t.midi);
-      updateSettings({
-        pitchMatch: state,
-        noteHistory: { ...st.noteHistory, [name]: [...(st.noteHistory[name] ?? []), success].slice(-10) },
-      });
+      let change: ReturnType<typeof recordOutcome>['change'] = null;
+      if (t.cold) {
+        // A check, not practice: levels, note history and runs stay as they are.
+        const today = dateKey();
+        updateSettings({ coldCheck: { date: today, done: COLD_CHECK_TRIALS - coldLeft(st, today) + 1 } });
+      } else {
+        const out = recordOutcome(st.pitchMatch ?? initialState(PM_LEVERS), PM_LEVERS, success);
+        change = out.change;
+        updateSettings({
+          pitchMatch: out.state,
+          noteHistory: { ...st.noteHistory, [name]: [...(st.noteHistory[name] ?? []), success].slice(-10) },
+        });
+      }
       void saveAttempt({
         ts: Date.now(),
         module: 'pitch-match',
@@ -178,10 +202,13 @@ export function PitchMatch() {
         octaveError: res.score.octave,
         settleMs: res.score.settleMs,
         stability: res.score.stability,
-        difficulty: { tol: t.tol, hold: t.hold, gap: t.gap, timbre: t.timbre, earsOnly: t.earsOnly ? 1 : 0 },
+        difficulty: { tol: t.tol, hold: t.hold, gap: t.gap, timbre: t.timbre, earsOnly: t.earsOnly ? 1 : 0, doubling: t.doubling ?? 0 },
+        firstNoteCents: res.score.firstNoteCents,
+        absCents: res.score.accuracy,
+        ...(t.cold ? { probe: 'cold' } : {}),
       });
       setTally((x) => ({ n: x.n + 1, ok: x.ok + (success ? 1 : 0) }));
-      const r = nextRun(run.current, success, 'run:pitch-match');
+      const r = t.cold ? { run: run.current, best: null } : nextRun(run.current, success, 'run:pitch-match');
       run.current = r.run;
       embed?.report({ ok: success, best: r.best });
       const lever = change ? PM_LEVERS.find((l) => l.id === change.lever)!.label : null;
@@ -209,7 +236,7 @@ export function PitchMatch() {
   }, [status]);
 
   const instruction =
-    phase === 'hear' ? 'Listen…' : phase === 'gap' ? 'Remember it…' : phase === 'sing' ? `Sing it and hold ${(trial?.hold ?? hold) / 1000} s` : 'Hear a note, then sing it back.';
+    phase === 'hear' ? (trial?.cold ? 'Daily check, no help: listen…' : 'Listen…') : phase === 'gap' ? 'Remember it…' : phase === 'sing' ? `Sing it and hold ${(trial?.hold ?? hold) / 1000} s` : 'Hear a note, then sing it back.';
 
   return (
     <main className="screen">
@@ -244,7 +271,7 @@ export function PitchMatch() {
             <>
               <div className="target-note">
                 {phase === 'sing' && trial.earsOnly ? '?' : midiToName(trial.midi)}
-                {trial.earsOnly && <span className="badge">ears only</span>}
+                {trial.cold ? <span className="badge">no-help check</span> : trial.earsOnly && <span className="badge">ears only</span>}
                 {trial.newSound && <span className="badge">new sound</span>}
               </div>
               <CentsNeedle state={phase === 'sing' ? live : null} toleranceCents={trial.tol} holdMs={trial.hold} hidden={trial.earsOnly} />

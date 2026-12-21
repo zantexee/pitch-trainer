@@ -51,6 +51,8 @@ export interface NoteOptions {
   destination?: AudioNode;
   /** Whether the mic should ignore input while this plays (default true). */
   blocksMic?: boolean;
+  /** A steadier sound for singing targets: Choir gets less detune and vibrato, so its pitch is clearer. */
+  steady?: boolean;
 }
 
 export interface Voice {
@@ -77,7 +79,7 @@ function getOrganWave(ctx: BaseAudioContext): PeriodicWave {
 }
 
 /** Build the oscillator graph for a timbre. Returns sources to start/stop and the output node. */
-function buildTimbre(ctx: AudioContext, timbre: Timbre, freq: number): { sources: AudioScheduledSourceNode[]; out: AudioNode } {
+function buildTimbre(ctx: AudioContext, timbre: Timbre, freq: number, steady = false): { sources: AudioScheduledSourceNode[]; out: AudioNode } {
   const nyq = ctx.sampleRate / 2 - 100;
   switch (timbre) {
     case 'pure': {
@@ -134,10 +136,10 @@ function buildTimbre(ctx: AudioContext, timbre: Timbre, freq: number): { sources
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 5;
       const lfoDepth = ctx.createGain();
-      lfoDepth.gain.value = 8; // cents
+      lfoDepth.gain.value = steady ? 3 : 8; // cents
       lfo.connect(lfoDepth);
       sources.push(lfo);
-      for (const detune of [-7, 7]) {
+      for (const detune of steady ? [-3, 3] : [-7, 7]) {
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
         o.frequency.value = freq;
@@ -196,7 +198,7 @@ export function playFreq(engine: AudioEngine, freq: number, opts: NoteOptions = 
   const t0 = Math.max(ctx.currentTime + 0.005, opts.when ?? 0);
   const blocksMic = opts.blocksMic ?? true;
 
-  const { sources, out } = buildTimbre(ctx, timbre, freq);
+  const { sources, out } = buildTimbre(ctx, timbre, freq, opts.steady);
   const env = ctx.createGain();
   env.gain.setValueAtTime(0, t0);
   const peak = spec.gain * velocity;

@@ -17,6 +17,8 @@ export interface ScoreOptions {
   scoopMs: number;
   /** Must stay inside tolerance this long to count as settled. */
   settleDwellMs: number;
+  /** Length of the "first note" window that starts right after the scoop. */
+  firstNoteMs: number;
 }
 
 export const DEFAULT_SCORE_OPTIONS: ScoreOptions = {
@@ -24,6 +26,7 @@ export const DEFAULT_SCORE_OPTIONS: ScoreOptions = {
   holdMs: 1000,
   scoopMs: 150,
   settleDwellMs: 200,
+  firstNoteMs: 300,
 };
 
 export type Verdict = 'locked' | 'close' | 'octave' | 'off' | 'unreadable';
@@ -47,6 +50,11 @@ export interface AttemptScore {
   longestHoldMs: number;
   locked: boolean;
   voicedMs: number;
+  /**
+   * First-note accuracy: median signed cents over the first `firstNoteMs`
+   * after the scoop window, before the singer can steer by the needle.
+   */
+  firstNoteCents: number | null;
 }
 
 export type Zone = 'in' | 'close' | 'off';
@@ -61,6 +69,12 @@ export function zoneFor(centsErr: number, toleranceCents: number): Zone {
 
 export function mean(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+export function median(xs: number[]): number {
+  const a = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
 
 export function sd(xs: number[]): number {
@@ -100,6 +114,7 @@ export function scoreAttempt(samples: PitchSample[], targetHz: number, options: 
     longestHoldMs: 0,
     locked: false,
     voicedMs: 0,
+    firstNoteCents: null,
   };
   if (voiced.length < 3) return empty;
 
@@ -143,6 +158,9 @@ export function scoreAttempt(samples: PitchSample[], targetHz: number, options: 
     }
   }
 
+  const firstWin = voiced.filter((s) => s.t >= onset + o.scoopMs && s.t < onset + o.scoopMs + o.firstNoteMs);
+  const firstNoteCents = firstWin.length >= 3 ? median(firstWin.map((s) => cents(s.freq, targetHz))) : null;
+
   const longestHoldMs = longestRun(samples, inTol, onset);
   const locked = longestHoldMs >= o.holdMs;
   const accuracy = mean(cs.map(Math.abs));
@@ -166,5 +184,6 @@ export function scoreAttempt(samples: PitchSample[], targetHz: number, options: 
     longestHoldMs,
     locked,
     voicedMs: voiced[voiced.length - 1].t - onset,
+    firstNoteCents,
   };
 }
