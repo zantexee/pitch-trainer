@@ -10,6 +10,7 @@ import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
 import { PitchTrace } from '../ui/PitchTrace';
 import { Keyboard, REGISTER_COLORS, REGISTER_LETTER } from '../ui/Keyboard';
+import { BackButton } from '../ui/Icon';
 
 const STEPS: { reg: Register; title: string; text: string; experimental?: boolean }[] = [
   { reg: 'chest', title: 'Normal voice', text: 'Glide on "oo" from your lowest to your highest note. Pause for a second at the bottom and at the top.' },
@@ -206,9 +207,7 @@ export function RangeFinder() {
 function Header() {
   return (
     <header className="bar">
-      <button className="btn ghost" onClick={() => go('/')}>
-        ‹ Home
-      </button>
+      <BackButton />
       <h2>Voice range</h2>
     </header>
   );

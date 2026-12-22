@@ -4,7 +4,6 @@ import { playChime, TIMBRES, type Timbre } from '../audio/synth';
 import type { DroneMode as Voicing } from '../audio/drone';
 import { cents, midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE, fullSpan, notesInRange } from '../lib/range';
-import { go } from '../lib/router';
 import { updateSettings, useSettings } from '../lib/settings';
 import { saveAttempt } from '../db/db';
 import { LiveAttempt, type AttemptLive } from '../pitch/attempt';
@@ -15,12 +14,13 @@ import { playRecording } from '../audio/recorder';
 import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
 import { PitchTrace } from '../ui/PitchTrace';
-import { CentsNeedle } from '../ui/CentsNeedle';
+import { SingView } from '../ui/SingView';
 import { Keyboard } from '../ui/Keyboard';
 import { ResultCard } from '../ui/ResultCard';
 import { Dock } from '../ui/Dock';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { recordBest } from '../lib/bests';
+import { BackButton, Icon } from '../ui/Icon';
 
 type Tab = 'free' | 'hold' | 'degree' | 'slide';
 const HOLDS = [1000, 3000, 5000];
@@ -72,7 +72,7 @@ export function DroneMode() {
     const chest = notesInRange(range, ['chest'], s.stretch);
     const kind = (embed.bonus === 'hold' ? 'hold' : (embed.variant ?? 'hold')) as Exclude<Tab, 'free'>;
     return (
-      <main className="screen">
+      <main className="screen compact-sing">
         <MicGate status={mic.status} error={mic.error}>
           <div className="levels muted small">
             Drone {midiToName(midi)} · {kind === 'hold' ? (embed.bonus === 'hold' ? 'longest hold' : 'hold') : kind === 'degree' ? 'intervals over the drone' : 'slide onto the note'}
@@ -93,22 +93,35 @@ export function DroneMode() {
   }
 
   return (
-    <main className="screen">
+    <main className="screen compact-sing">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')}>
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Drone</h2>
       </header>
       <MicGate status={mic.status} error={mic.error}>
+        <div className="tabs" role="tablist">
+          {(
+            [
+              ['free', 'Free'],
+              ['hold', 'Hold'],
+              ['degree', 'Degrees'],
+              ['slide', 'Slide'],
+            ] as [Tab, string][]
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'free' && <FreeMode key={`${midi}-${s.headphones}`} midi={midi} playing={playing} setPlaying={setPlaying} />}
+        {tab !== 'free' && <Challenge key={tab} kind={tab} midi={midi} pool={pool} droneOpts={droneOpts} playing={playing} setPlaying={setPlaying} />}
+
         <section className="card">
           <div className="drone-top">
-            <div className="note-name">
-              <strong>{midiToName(midi)}</strong>
-              <span className="muted small">drone</span>
-            </div>
+            <h3>Drone note</h3>
             <button className="btn" onClick={random} aria-label="Random note in range">
-              🎲
+              <Icon name="shuffle" />
             </button>
           </div>
           <Keyboard lo={span.lo - 2} hi={span.hi + 2} range={range} selected={midi} allowed={pool} onPick={setMidi} />
@@ -135,24 +148,6 @@ export function DroneMode() {
             <span>I'm using headphones</span>
           </label>
         </section>
-
-        <div className="tabs" role="tablist">
-          {(
-            [
-              ['free', 'Free'],
-              ['hold', 'Hold'],
-              ['degree', 'Degrees'],
-              ['slide', 'Slide'],
-            ] as [Tab, string][]
-          ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'free' && <FreeMode key={`${midi}-${s.headphones}`} midi={midi} playing={playing} setPlaying={setPlaying} />}
-        {tab !== 'free' && <Challenge key={tab} kind={tab} midi={midi} pool={pool} droneOpts={droneOpts} playing={playing} setPlaying={setPlaying} />}
       </MicGate>
     </main>
   );
@@ -230,23 +225,28 @@ function FreeMode({ midi, playing, setPlaying }: { midi: number; playing: boolea
       </p>
       <Dock>
         <button className={`btn grow big ${playing ? 'stop' : 'primary'}`} onClick={() => setPlaying(!playing)}>
-          {playing ? '■ Stop' : '∞ Play drone'}
+          <Icon name={playing ? 'stop' : 'drone'} /> {playing ? 'Stop' : 'Play drone'}
         </button>
       </Dock>
       {s.headphones ? (
-        <CentsNeedle state={state} toleranceCents={FREE_TOL} holdMs={1000} />
+        <SingView note={midiToName(midi)} a4={s.a4} targetHz={targetHz} state={state} toleranceCents={FREE_TOL} holdMs={1000} />
       ) : (
-        <div className="checks" aria-live="polite">
-          {checks.length === 0 && <span className="muted">Checks appear here…</span>}
-          {checks.map((c, i) => (
-            <span key={i} className={`check ${Math.abs(c) <= FREE_TOL ? 'in' : Math.abs(c) <= 2 * FREE_TOL ? 'close' : 'off'}`}>
-              {Math.abs(c) <= FREE_TOL ? '✓' : c < 0 ? '↑' : '↓'} {c >= 0 ? '+' : '−'}
-              {Math.abs(Math.round(c))}¢
-            </span>
-          ))}
-        </div>
+        <>
+          <div className="sing-note">
+            <span className="sing-note-name">{midiToName(midi)}</span>
+          </div>
+          <div className="checks" aria-live="polite">
+            {checks.length === 0 && <span className="muted">Checks appear here…</span>}
+            {checks.map((c, i) => (
+              <span key={i} className={`check ${Math.abs(c) <= FREE_TOL ? 'in' : Math.abs(c) <= 2 * FREE_TOL ? 'close' : 'off'}`}>
+                {Math.abs(c) <= FREE_TOL ? '✓' : c < 0 ? '↑' : '↓'} {c >= 0 ? '+' : '−'}
+                {Math.abs(Math.round(c))}¢
+              </span>
+            ))}
+          </div>
+          <PitchTrace a4={s.a4} targetHz={targetHz} toleranceCents={FREE_TOL} />
+        </>
       )}
-      <PitchTrace a4={s.a4} targetHz={targetHz} toleranceCents={FREE_TOL} />
     </section>
   );
 }
@@ -396,7 +396,7 @@ function Challenge({ kind, midi, pool, droneOpts, playing, setPlaying, longest, 
   return (
     <section className="card">
       <p className="instruction">{task.text}</p>
-      {kind === 'hold' && !embed && (
+      {kind === 'hold' && !embed && !running && (
         <div className="chips">
           {HOLDS.map((h, i) => (
             <button key={h} className={`chip ${s.droneHoldLevel === i ? 'on' : ''}`} onClick={() => updateSettings({ droneHoldLevel: i })}>
@@ -421,18 +421,14 @@ function Challenge({ kind, midi, pool, droneOpts, playing, setPlaying, longest, 
           )}
           {(running || playing) && (
             <button className="btn grow big stop" onClick={stop}>
-              ■ Stop
+              <Icon name="stop" /> Stop
             </button>
           )}
         </Dock>
       )}
       {phase === 'listen-drone' && <div className="phase">Listen…</div>}
       {phase === 'sing' && (
-        <>
-          <div className="phase">Sing!</div>
-          <CentsNeedle state={state} toleranceCents={task.tol} holdMs={task.holdMs} />
-          <PitchTrace a4={s.a4} targetHz={noteToFreq(task.target, s.a4)} toleranceCents={task.tol} />
-        </>
+        <SingView note={midiToName(task.target)} a4={s.a4} targetHz={noteToFreq(task.target, s.a4)} state={state} toleranceCents={task.tol} holdMs={task.holdMs} />
       )}
       {phase === 'result' && outcome && (
         <ResultCard

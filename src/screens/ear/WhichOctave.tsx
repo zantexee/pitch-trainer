@@ -8,6 +8,7 @@ import { LOW_NOTE_MIDI, type Timbre } from '../../audio/synth';
 import { useAutoStart } from '../../lib/embed';
 import { Answers, EAR_ADAPTIVE, EarShell, FeedbackLine, LEVEL_LEVER, playSeq, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import type { Dimension } from '../../engine/roundStats';
+import { Icon } from '../../ui/Icon';
 
 // Which octave? Same note in two octaves vs a different note, and "is this C3 or C4?" across timbres.
 
@@ -100,7 +101,7 @@ export function WhichOctave() {
             <Answers<string> options={options} label={(o) => (o === 'same' ? 'Same note' : o === 'different' ? 'Different note' : o)} onAnswer={answer} disabled={!!chosen} reveal={chosen ? { correct: correctKey(q), chosen } : null} />
             <FeedbackLine fb={fb} />
             <button className="btn" onClick={() => play(q)}>
-              ↻ Replay
+              <Icon name="replay" /> Replay
             </button>
           </>
         )}

@@ -10,6 +10,7 @@ import { Dock } from '../../ui/Dock';
 import { bump, pushRecent, recentWeakness, weightedPick } from '../../engine/weights';
 import { Answers, EAR_ADAPTIVE, EarShell, FeedbackLine, LEVEL_LEVER, playSeq, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import type { Dimension } from '../../engine/roundStats';
+import { Icon } from '../../ui/Icon';
 
 // Intervals, interleaved from the start. Ascending → + descending → + harmonic.
 
@@ -128,7 +129,7 @@ export function Intervals() {
               </Dock>
             )}
             <button className="btn" onClick={() => play(q)}>
-              ↻ Replay
+              <Icon name="replay" /> Replay
             </button>
           </>
         )}
@@ -152,7 +153,7 @@ function IntervalCard({ semis, dir, yours, onPlay }: { semis: number; dir?: Inte
     <div className={`iv-card${yours ? ' yours' : ''}`}>
       <div className="iv-head">
         <button className="iv-play" onClick={onPlay} aria-label={`Play ${info.full}`}>
-          ▶
+          <Icon name="play" />
         </button>
         <div>
           {yours && <div className="iv-tag">Your answer</div>}

@@ -5,6 +5,7 @@ import { go } from '../lib/router';
 import { getSettings, updateSettings } from '../lib/settings';
 import { requestPersistence } from '../db/db';
 import { LanguagePicker } from '../i18n';
+import { Icon } from '../ui/Icon';
 
 // First run, two screens: turn sound on, then check it's audible (silent
 // switch) and pick speaker or headphones. The range finder is offered on Home.
@@ -68,7 +69,7 @@ export function Onboarding() {
             </p>
           )}
           <button className="btn" onClick={() => (setNoSound(true), tone())}>
-            🔊 {noSound ? 'Play again' : "No, play again"}
+            <Icon name="volume" /> {noSound ? 'Play again' : "No, play again"}
           </button>
           <h2>Then pick how you listen</h2>
           <div className="stack">

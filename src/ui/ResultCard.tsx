@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { AttemptScore, PitchSample } from '../pitch/scoring';
 import { cents } from '../lib/notes';
 import { Dock } from './Dock';
+import { Icon } from './Icon';
+import { useTuneScreen } from './tune';
 
 // After each attempt: verdict, your trace over the target and Next. The
 // numbers and Replay / Hear my attempt sit behind "Details" to keep it calm.
@@ -31,11 +33,9 @@ const HEADLINE: Record<AttemptScore['verdict'], string> = {
   unreadable: "Couldn't hear a steady note",
 };
 
-// Shape language matches the needle: ✓ filled, ◐ half, ○ hollow.
-const ICON: Record<AttemptScore['verdict'], string> = { locked: '', close: '◐ ', octave: '◐ ', off: '○ ', unreadable: '… ' };
-
 export function ResultCard({ score, samples, targetHz, toleranceCents, targetName, personalBest, onReplay, onHear, onNext, autoNextMs: hitMs = 1500 }: Props) {
   const autoNextMs = score.locked ? hitMs : Math.max(hitMs, MISS_MS);
+  useTuneScreen(score.locked); // the green stays while you read a hit
   const [auto, setAuto] = useState(true);
   const next = useRef(onNext);
   next.current = onNext;
@@ -55,7 +55,7 @@ export function ResultCard({ score, samples, targetHz, toleranceCents, targetNam
   return (
     <div className={`result ${score.verdict}`} onPointerDown={stop}>
       <div className="result-head">
-        <strong>{ICON[score.verdict]}{headline}</strong>
+        <strong>{headline}</strong>
         <span className="muted">{targetName}</span>
       </div>
       {personalBest && <div className="pb">★ {personalBest}</div>}
@@ -85,12 +85,12 @@ export function ResultCard({ score, samples, targetHz, toleranceCents, targetNam
         <div className="row">
           {onReplay && (
             <button className="btn" onClick={() => (stop(), onReplay())}>
-              ▶ Target
+              <Icon name="play" /> Target
             </button>
           )}
           {onHear && (
             <button className="btn" onClick={() => (stop(), onHear())}>
-              🎧 My attempt
+              <Icon name="headphones" /> My attempt
             </button>
           )}
         </div>
@@ -121,7 +121,7 @@ function MiniTrace({ samples, targetHz, toleranceCents }: { samples: PitchSample
       <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="var(--target-line)" strokeDasharray="5 4" />
       {maxAbs > 1100 && <line x1={0} x2={W} y1={y(-1200)} y2={y(-1200)} stroke="var(--grid-strong)" />}
       {maxAbs > 1100 && <line x1={0} x2={W} y1={y(1200)} y2={y(1200)} stroke="var(--grid-strong)" />}
-      <path d={d} fill="none" stroke="var(--blue)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke="var(--trace)" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

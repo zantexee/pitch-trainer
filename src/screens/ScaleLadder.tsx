@@ -3,7 +3,6 @@ import { drone, engine, live } from '../audio';
 import { playNote } from '../audio/synth';
 import { midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE } from '../lib/range';
-import { go } from '../lib/router';
 import { getSettings, updateSettings, useSettings } from '../lib/settings';
 import { useEngineStatus } from '../lib/useEngine';
 import { saveAttempt } from '../db/db';
@@ -14,11 +13,11 @@ import { scoreAttempt } from '../pitch/scoring';
 import { listen, sleep } from '../modules/listen';
 import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
-import { PitchTrace } from '../ui/PitchTrace';
 import { Dock } from '../ui/Dock';
-import { CentsNeedle } from '../ui/CentsNeedle';
+import { SingView } from '../ui/SingView';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
+import { BackButton, Icon } from '../ui/Icon';
 
 // Scale Ladder: a cadence or tonic drone sets the key, then you sing the
 // steps. Relaxed mode: each step must lock before the next appears.
@@ -207,7 +206,7 @@ export function ScaleLadder() {
 
   const playTonic = () => ladder && playNote(engine, ladder.tonic, s.a4, { timbre: 'pad', duration: 0.8 });
 
-  const rungs = ladder ? [...new Set(ladder.plan.steps.map((x) => x.offset))].sort((a, b) => b - a) : [];
+  const rungs = ladder ? [...new Set(ladder.plan.steps.map((x) => x.offset))].sort((a, b) => a - b) : [];
   const cur = ladder?.plan.steps[idx];
   const okCount = results.filter((r) => r.ok).length;
 
@@ -221,18 +220,18 @@ export function ScaleLadder() {
     <main className="screen">
       {!embed && (
         <header className="bar">
-          <button className="btn ghost" onClick={() => go('/')}>
-            ‹ Home
-          </button>
+          <BackButton />
           <h2>Scale Ladder</h2>
         </header>
       )}
       <MicGate status={mic.status} error={mic.error}>
-        <div className="levels muted small">
-          Stage {stage + 1}: {LADDER_STAGES[stage]}
-        </div>
+        {phase !== 'steps' && (
+          <div className="levels muted small">
+            Stage {stage + 1}: {LADDER_STAGES[stage]}
+          </div>
+        )}
         <section className="card">
-          {!embed && (
+          {!embed && phase !== 'key' && phase !== 'steps' && (
             <div className="chips">
               {(['names', 'degrees', 'solfege'] as const).map((m) => (
                 <button key={m} className={`chip ${s.labelMode === m ? 'on' : ''}`} aria-pressed={s.labelMode === m} onClick={() => updateSettings({ labelMode: m })}>
@@ -268,57 +267,58 @@ export function ScaleLadder() {
             <>
               <p className="instruction center" aria-live="polite">
                 {phase === 'key' && `Key of ${midiToName(ladder.tonic).replace(/-?\d+$/, '')} ${ladder.plan.scale}: listen…`}
-                {phase === 'steps' && cur && (
-                  <>
-                    Sing <strong>{label(cur.offset, ladder.tonic)}</strong>
-                    {s.labelMode !== 'names' && <span className="muted"> ({midiToName(ladder.tonic + cur.offset)})</span>}
-                    {cur.register && <span className="badge">{cur.register}</span>}
-                  </>
+                {phase === 'steps' && (
+                  <span>
+                    Step {Math.min(idx + 1, ladder.plan.steps.length)} / {ladder.plan.steps.length}
+                  </span>
                 )}
                 {phase === 'done' && `${ladder.plan.title}: ${okCount}/${results.length} steps`}
               </p>
-              <div className="ladder-wrap">
-                <ol className="ladder" aria-label="Scale steps">
-                  {rungs.map((o) => {
-                    const isCur = phase === 'steps' && cur?.offset === o;
-                    const doneHere = results.some((_r, i) => ladder.plan.steps[i].offset === o);
-                    const okHere = results.some((r, i) => r.ok && ladder.plan.steps[i].offset === o);
-                    return (
-                      <li key={o} className={`rung ${isCur ? 'cur' : ''} ${doneHere ? (okHere ? 'ok' : 'miss') : ''}`}>
-                        <span>{label(o, ladder.tonic)}</span>
-                        {doneHere && <span className="rung-mark">{okHere ? '✓' : '·'}</span>}
-                      </li>
-                    );
-                  })}
-                </ol>
-                <div className="ladder-side">
-                  {phase === 'steps' && cur && (
-                    <>
-                      <CentsNeedle state={liveState} toleranceCents={TOL} holdMs={s.ladderTimed ? BEAT_MS * 0.35 : STEP_HOLD_MS} />
-                      {s.ladderTimed && (
-                        <div className="hold-bar beat">
-                          <div style={{ width: `${beat * 100}%` }} />
-                        </div>
-                      )}
-                    </>
+              <ol className="ladder" aria-label="Scale steps">
+                {rungs.map((o) => {
+                  const isCur = phase === 'steps' && cur?.offset === o;
+                  const doneHere = results.some((_r, i) => ladder.plan.steps[i].offset === o);
+                  const okHere = results.some((r, i) => r.ok && ladder.plan.steps[i].offset === o);
+                  return (
+                    <li key={o} className={`rung ${isCur ? 'cur' : ''} ${doneHere ? (okHere ? 'ok' : 'miss') : ''}`}>
+                      <span>{label(o, ladder.tonic)}</span>
+                      {doneHere && <span className="rung-mark">{okHere ? '✓' : '·'}</span>}
+                    </li>
+                  );
+                })}
+              </ol>
+              {phase === 'steps' && cur && (
+                <>
+                  <SingView
+                    note={label(cur.offset, ladder.tonic)}
+                    aside={
+                      <>
+                        {s.labelMode !== 'names' && <span className="sing-degree">{midiToName(ladder.tonic + cur.offset)}</span>}
+                        {cur.register && <span className="badge">{cur.register}</span>}
+                      </>
+                    }
+                    a4={s.a4}
+                    targetHz={noteToFreq(ladder.tonic + cur.offset, s.a4)}
+                    state={liveState}
+                    toleranceCents={TOL}
+                    holdMs={s.ladderTimed ? BEAT_MS * 0.35 : STEP_HOLD_MS}
+                  />
+                  {s.ladderTimed && (
+                    <div className="hold-bar beat">
+                      <div style={{ width: `${beat * 100}%` }} />
+                    </div>
                   )}
-                  <div className="muted small">
-                    Step {Math.min(idx + 1, ladder.plan.steps.length)} / {ladder.plan.steps.length}
-                  </div>
-                </div>
-              </div>
-              {phase === 'steps' && cur && <PitchTrace a4={s.a4} targetHz={noteToFreq(ladder.tonic + cur.offset, s.a4)} toleranceCents={TOL} height={160} />}
+                </>
+              )}
               {phase === 'steps' && (
                 <>
-                  <div className="row">
-                    <button className="btn" onClick={playTonic}>
-                      ♪ Tonic
-                    </button>
-                  </div>
                   <Dock>
+                    <button className="btn" onClick={playTonic}>
+                      <Icon name="note" /> Tonic
+                    </button>
                     {!embed && (
                       <button className={`btn ${s.ladderTimed ? 'grow' : ''}`} onClick={() => (abort.current?.abort(), drone.stop(), setPhase('paused'))}>
-                        ❚❚ Pause
+                        <Icon name="pause" /> Pause
                       </button>
                     )}
                     {!s.ladderTimed && (

@@ -7,6 +7,7 @@ import { go } from '../../lib/router';
 import type { LeverDef } from '../../engine/adaptive';
 import { useEmbed } from '../../lib/embed';
 import { recordBest } from '../../lib/bests';
+import { BackButton } from '../../ui/Icon';
 
 // Shared bits for the listening-only drills. No mic here: audio session stays "playback".
 
@@ -32,9 +33,7 @@ export function EarShell({ title, score, children }: { title: string; score?: { 
   return (
     <main className="screen">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/ear')}>
-          ‹ Ear
-        </button>
+        <BackButton to="/ear" label="Back to Ear training" />
         <h2>{title}</h2>
         <span className="muted small push">{score && score.n > 0 ? `${score.ok}/${score.n}` : ''}</span>
       </header>

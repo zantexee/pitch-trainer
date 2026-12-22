@@ -6,6 +6,7 @@ import { A4_MAX, A4_MIN } from '../lib/notes';
 import { describeBackup, exportBackup, parseBackup, resetAll, restoreBackup, type Backup } from '../lib/backup';
 import { requestPersistence } from '../db/db';
 import { LanguagePicker } from '../i18n';
+import { BackButton } from '../ui/Icon';
 
 const MINUTES = [2, 5, 10];
 const BREAKS = [0, 15, 20, 30];
@@ -66,9 +67,7 @@ export function Settings() {
   return (
     <main className="screen">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')}>
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Settings</h2>
       </header>
 

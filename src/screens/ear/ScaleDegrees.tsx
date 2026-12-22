@@ -10,6 +10,7 @@ import { useAutoStart } from '../../lib/embed';
 import { bump, pushRecent, recentWeakness, weightedPick } from '../../engine/weights';
 import { Answers, EAR_ADAPTIVE, EarShell, FeedbackLine, LEVEL_LEVER, playSeq, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import type { Dimension } from '../../engine/roundStats';
+import { Icon } from '../../ui/Icon';
 
 // Functional ear training: a cadence sets the key, one note plays, you tap
 // its degree, then it resolves to the tonic.
@@ -117,10 +118,10 @@ export function ScaleDegrees() {
             <FeedbackLine fb={fb} />
             <div className="row">
               <button className="btn" onClick={() => tonic != null && playSeq([tonic + deg], { timbre: 'bright', dur: 0.9 })}>
-                ↻ Note
+                <Icon name="replay" /> Note
               </button>
               <button className="btn" onClick={() => tonic != null && playSeq(cadenceSeq(tonic), { timbre: 'organ', dur: 0.5, gap: 0.08 })}>
-                ↻ Key
+                <Icon name="replay" /> Key
               </button>
             </div>
           </>
