@@ -32,7 +32,7 @@ const STEP_MAX_MS = 8000;
 const BEAT_MS = 1300;
 
 type Phase = 'ready' | 'key' | 'steps' | 'done' | 'paused';
-type StepResult = { ok: boolean; cents: number | null; ms: number };
+type StepResult = { ok: boolean; cents: number | null; ms: number; skipped?: boolean };
 
 export function ScaleLadder() {
   const s = useSettings();
@@ -46,6 +46,8 @@ export function ScaleLadder() {
   const [beat, setBeat] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  /** ends only the current step (Skip step) */
+  const stepAbort = useRef<AbortController | null>(null);
   const embed = useEmbed();
   const stepRun = useRef(0);
   const runBest = useRef<string | null>(null);
@@ -132,7 +134,7 @@ export function ScaleLadder() {
           ts: Date.now(),
           module: 'scale-ladder',
           target: `${degreeLabel(plan.steps[i].offset)} ${midiToName(tonic + plan.steps[i].offset)}`,
-          result: r.ok ? 'success' : 'miss',
+          result: r.ok ? 'success' : r.skipped ? 'skipped' : 'miss',
           centsError: r.cents,
           octaveError: 0,
           settleMs: r.ms,
@@ -161,6 +163,10 @@ export function ScaleLadder() {
 
   async function relaxedStep(targetHz: number, signal: AbortSignal): Promise<StepResult> {
     const t0 = performance.now();
+    const step = new AbortController();
+    stepAbort.current = step;
+    const onRun = () => step.abort();
+    signal.addEventListener('abort', onRun);
     const res = await listen(targetHz, {
       toleranceCents: TOL,
       holdMs: STEP_HOLD_MS,
@@ -168,10 +174,11 @@ export function ScaleLadder() {
       silenceEndMs: 60_000, // breathing between steps is fine
       afterLockMs: 0,
       chime: false,
-      signal,
+      signal: step.signal,
       onUpdate: (x) => setLiveState(x),
     });
-    return { ok: res.score.locked, cents: res.score.meanCents, ms: performance.now() - t0 };
+    signal.removeEventListener('abort', onRun);
+    return { ok: !res.aborted && res.score.locked, cents: res.score.meanCents, ms: performance.now() - t0, skipped: res.aborted };
   }
 
   async function timedStep(targetHz: number, signal: AbortSignal): Promise<StepResult> {
@@ -195,37 +202,8 @@ export function ScaleLadder() {
     return { ok: sc.accuracy != null && sc.accuracy <= TOL, cents: sc.meanCents, ms: BEAT_MS };
   }
 
-  const skipStep = () => {
-    // relaxed mode: end the current listen early (counts as a miss)
-    abort.current?.abort();
-    const st = getSettings();
-    if (!ladder) return;
-    // restart from the next step with a fresh controller
-    const ac = new AbortController();
-    abort.current = ac;
-    const from = idx + 1;
-    const prior = [...results, { ok: false, cents: null, ms: STEP_MAX_MS }];
-    setResults(prior);
-    void (async () => {
-      try {
-        const out = prior;
-        for (let i = from; i < ladder.plan.steps.length; i++) {
-          setIdx(i);
-          setLiveState(null);
-          const targetHz = noteToFreq(ladder.tonic + ladder.plan.steps[i].offset, st.a4);
-          const r = st.ladderTimed ? await timedStep(targetHz, ac.signal) : await relaxedStep(targetHz, ac.signal);
-          if (ac.signal.aborted) return;
-          out.push(r);
-          setResults([...out]);
-          reportStep(r.ok);
-        }
-        drone.stop();
-        setPhase('done');
-      } catch {
-        /* aborted */
-      }
-    })();
-  };
+  /** Relaxed mode: give up on this step. It counts as a miss and the ladder carries on. */
+  const skipStep = () => stepAbort.current?.abort();
 
   const playTonic = () => ladder && playNote(engine, ladder.tonic, s.a4, { timbre: 'pad', duration: 0.8 });
 
