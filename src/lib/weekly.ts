@@ -20,8 +20,10 @@ export interface WeeklySummary {
 
 export const MODULE_LABEL: Record<string, string> = {
   'pitch-match': 'Pitch Match',
+  echo: 'Echo',
   'octave-jump': 'Octave Jump',
   'scale-ladder': 'Scale Ladder',
+  scales: 'Scales',
   'drone-hold': 'Drone hold',
   'drone-degree': 'Drone intervals',
   'drone-slide': 'Drone slides',

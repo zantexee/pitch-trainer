@@ -12,7 +12,8 @@ import { BONUS_LABEL, buildSession, DRONE_VARIANTS, extraRound, isEar, ROUND_LAB
 import { DockCtx } from '../ui/Dock';
 import { MISS_MS } from '../ui/ResultCard';
 import { useSingingMic } from '../modules/useSingingMic';
-import { PitchMatch } from './PitchMatch';
+import { coldLeft, PitchMatch } from './PitchMatch';
+import { Echo } from './Echo';
 import { OctaveJump } from './OctaveJump';
 import { ScaleLadder } from './ScaleLadder';
 import { DroneMode } from './DroneMode';
@@ -44,10 +45,12 @@ const INTRO_MS = 2200;
 const FIRST_INTRO_MS = 600;
 const introMs = (i: number) => (i === 0 ? FIRST_INTRO_MS : INTRO_MS);
 const UNDO_MS = 5000;
-const WRAP_MAX_MS: Record<'ear' | 'sing', number> = { ear: 6000, sing: 12000 };
+// (a whole tune takes longer: it plays, then you sing all of it)
+const WRAP_MAX_MS = { ear: 6000, sing: 12000, echo: 20000 };
 
 const DESCRIBE: Record<RoundType, string> = {
   match: 'Hear a note, sing it back',
+  echo: 'Hear a short tune, sing it back',
   octave: 'Same note, another register',
   ladder: 'Sing up and down the scale',
   drone: 'Sing against a drone',
@@ -65,6 +68,8 @@ function roundEl(r: Round): ReactNode {
   switch (r.type) {
     case 'match':
       return <PitchMatch />;
+    case 'echo':
+      return <Echo />;
     case 'octave':
       return <OctaveJump />;
     case 'ladder':
@@ -94,7 +99,7 @@ function initial(): SavedSession {
   const minutes = it?.kind === 'new' ? it.minutes : st.sessionMinutes;
   const silent = it?.kind === 'new' ? it.silent : st.silentMode;
   const ndPending = !!(st.noteOfDay?.date === today && st.noteOfDay.memorisedAt && !st.noteOfDay.result && Date.now() - st.noteOfDay.memorisedAt > 3600e3);
-  const plan = buildSession({ minutes, dateKey: today, rand: Math.random, silent, noteOfDayPending: ndPending, warmup: st.warmup });
+  const plan = buildSession({ minutes, dateKey: today, rand: Math.random, silent, noteOfDayPending: ndPending, warmup: st.warmup, checkPending: coldLeft(st, today) > 0 });
   return { date: today, plan, index: 0, remaining: plan.rounds[0].seconds, results: [] };
 }
 
@@ -161,7 +166,7 @@ export function Session() {
   // Time's up: let the current trial finish, but don't wait forever.
   useEffect(() => {
     if (!wrap || !round) return;
-    const id = setTimeout(() => finishRound(), WRAP_MAX_MS[isEar(round.type) ? 'ear' : 'sing']);
+    const id = setTimeout(() => finishRound(), WRAP_MAX_MS[round.type === 'echo' ? 'echo' : isEar(round.type) ? 'ear' : 'sing']);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wrap]);

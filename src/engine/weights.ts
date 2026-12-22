@@ -11,6 +11,18 @@ export function weakness(stat: Stat | undefined, minN = 3): number {
   return 1 + 2 * (1 - rate);
 }
 
+const RECENT = 10;
+
+/** Weight from the last answers for an item, so it follows how you do now; all-time counts only until there are 3. */
+export function recentWeakness(recent: boolean[] | undefined, allTime: Stat | undefined): number {
+  if (!recent || recent.length < 3) return weakness(allTime);
+  return weakness({ n: recent.length, ok: recent.filter(Boolean).length });
+}
+
+export function pushRecent(recent: Record<string, boolean[]>, key: string, ok: boolean): Record<string, boolean[]> {
+  return { ...recent, [key]: [...(recent[key] ?? []), ok].slice(-RECENT) };
+}
+
 export function weightedPick<T>(items: T[], weight: (t: T) => number, rand: () => number): T {
   const w = items.map(weight);
   const total = w.reduce((a, b) => a + b, 0);

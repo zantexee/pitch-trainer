@@ -11,6 +11,8 @@ import { addDays, dateKey, startOfDayMs, weekStart } from '../engine/dates';
 import { MIN_SECONDS, repairText } from '../engine/streaks';
 import { DEGREE_NAMES, DEGREE_ORDER, INTERVAL_NAMES } from '../engine/ear';
 import { ThresholdChart, type Point } from './ear/HigherLower';
+import { checkError, firstNoteError, noteTendencies, type Tendency } from '../engine/noteStats';
+import { GoalCard } from '../ui/GoalCard';
 import { RangeHistory } from './RangeFinder';
 
 // Everything you've done, at a glance. All computed locally.
@@ -91,6 +93,8 @@ export function Progress() {
             ))}
         </div>
       </section>
+
+      <GoalCard attempts={attempts} />
 
       <Calendar log={practice.log} frozen={streak.frozenDays} repaired={streak.repairedDays} />
 
@@ -183,7 +187,7 @@ function NoteHeatmap({ attempts }: { attempts: Attempt[] }) {
   const notes = notesInRange(range, ['chest', 'falsetto'], false);
   const by: Record<string, { n: number; ok: number }> = {};
   for (const a of attempts) {
-    if (a.module !== 'pitch-match') continue;
+    if (a.module !== 'pitch-match' || a.probe != null) continue; // the no-help check has its own chart
     const x = (by[a.target] ??= { n: 0, ok: 0 });
     x.n++;
     if (a.result === 'success') x.ok++;
@@ -209,7 +213,32 @@ function NoteHeatmap({ attempts }: { attempts: Attempt[] }) {
         })}
       </div>
       {weakest.length > 0 && <p className="muted small">Weakest: {weakest.map(([k, v]) => `${k} (${v.ok}/${v.n})`).join(', ')}. These come up more often.</p>}
+      <NoteTips attempts={attempts} />
     </section>
+  );
+}
+
+const TIP: Record<Tendency, string> = {
+  low: 'usually a bit low. Aim a touch higher.',
+  high: 'usually a bit high. Aim a touch lower.',
+  varies: 'varies, sometimes high, sometimes low. Settle on it and hold.',
+  close: '',
+};
+
+/** For up to three notes: which way you usually miss, and what to do about it. */
+function NoteTips({ attempts }: { attempts: Attempt[] }) {
+  const all = noteTendencies(attempts);
+  if (!all.length) return null;
+  const tips = all.filter((t) => t.kind !== 'close' || t.octaveMisses >= 2).slice(0, 3);
+  if (!tips.length) return <p className="muted small">Your first sound lands close on the notes you sing most.</p>;
+  return (
+    <ul className="problems note-tips">
+      {tips.map((t) => (
+        <li key={t.note}>
+          <span>{t.octaveMisses >= 2 ? `${t.note}: the last tries landed in another octave ${t.octaveMisses} times.` : `${t.note}: ${TIP[t.kind]}`}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -271,8 +300,8 @@ function FirstNoteTrend({ attempts }: { attempts: Attempt[] }) {
       attempts={attempts}
       title="First note"
       aria="Median first-note distance from the target per week, lower is better"
-      caption="How far your first moment of each Pitch Match note lands from the target, before you adjust. Median per week. Lower is better."
-      value={(a) => (a.module === 'pitch-match' && a.probe == null && a.firstNoteCents != null ? Math.abs(a.firstNoteCents) : null)}
+      caption="How far your first moment of each Pitch Match note lands from the target, before you adjust. Median per week; whole octaves are left out. Lower is better."
+      value={(a) => { const e = firstNoteError(a); return e == null ? null : Math.abs(e); }}
       fmt={(v) => `${Math.round(v)}¢`}
     />
   );
@@ -285,8 +314,8 @@ function ColdTrend({ attempts }: { attempts: Attempt[] }) {
       attempts={attempts}
       title="Without help"
       aria="Median distance from the target on the daily no-help check, per week, lower is better"
-      caption="Your daily no-help check: three notes with no needle or trace. Median distance from the note, per week. Lower is better."
-      value={(a) => (a.probe === 'cold' && a.absCents != null ? a.absCents : null)}
+      caption="Your daily no-help check: three notes with no needle or trace, always at the same settings. Median distance from the note, per week; whole octaves are left out. Lower is better."
+      value={checkError}
       fmt={(v) => `${Math.round(v)}¢`}
     />
   );
@@ -357,6 +386,7 @@ const BEST_LABEL: Record<string, (v: number) => string> = {
   hold: (v) => `Longest steady hold: ${v.toFixed(1)} s`,
   hlThreshold: (v) => `Finest pitch difference heard: ${v.toFixed(1)}¢`,
   'run:pitch-match': (v) => `Pitch Match: ${v} in a row`,
+  'run:echo': (v) => `Echo: ${v} tunes in a row`,
   'run:octave-jump': (v) => `Octave Jump: ${v} in a row`,
   'run:ladder-steps': (v) => `Scale Ladder: ${v} steps in a row`,
   'run:ear-hl': (v) => `Higher or lower: ${v} in a row`,

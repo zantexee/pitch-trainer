@@ -17,6 +17,7 @@ import { MicGate } from '../ui/MicGate';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
 import { dateKey } from '../engine/dates';
+import { CHECK } from '../engine/noteStats';
 import { weakness } from '../engine/weights';
 import { TIMBRES } from '../audio/synth';
 import { PitchTrace } from '../ui/PitchTrace';
@@ -39,12 +40,15 @@ export const PM_LEVERS: LeverDef<unknown>[] = [
 /** Unaided check: the first few Pitch Match trials of the day in a session, with no needle, trace, doubling or chime. */
 export const COLD_CHECK_TRIALS = 3;
 
-function coldLeft(st: { coldCheck: { date: string; done: number } | null }, today: string): number {
+export function coldLeft(st: { coldCheck: { date: string; done: number } | null }, today: string): number {
   const done = st.coldCheck?.date === today ? st.coldCheck.done : 0;
   return Math.max(0, COLD_CHECK_TRIALS - done);
 }
 
 const DOUBLING_LEVELS = [0.35, 0.18, 0.08];
+
+/** In a shorter gap there's no time to read a hint, so it shows while the note plays. */
+const READABLE_GAP_MS = 1000;
 
 type Phase = 'ready' | 'hear' | 'gap' | 'sing' | 'result' | 'paused';
 
@@ -57,7 +61,7 @@ interface Trial {
   earsOnly: boolean;
   doubling: number | null;
   newSound?: boolean;
-  /** unaided check trial: no help while singing, doesn't move levels or note history */
+  /** unaided check trial: no help while singing, fixed settings, doesn't move levels or note history */
   cold: boolean;
 }
 
@@ -111,6 +115,12 @@ export function PitchMatch() {
     const st = getSettings();
     const ad = st.pitchMatch ?? initialState(PM_LEVERS);
     const cold = !!embed && !embed.bonus && coldLeft(st, dateKey()) > 0;
+    if (cold) {
+      // Same test every day: fixed settings, any note in range, no weak-spot weighting.
+      const midi = pickNote(notesInRange(st.range ?? DEFAULT_RANGE, ['chest', 'falsetto']), Math.random, prevNote.current, Infinity);
+      prevNote.current = midi;
+      return { midi, ...CHECK, earsOnly: true, doubling: null, cold };
+    }
     const spread = leverValue(PM_LEVERS, ad, 'spread') as number;
     const timbres = leverValue(PM_LEVERS, ad, 'timbres') as Timbre[];
     // Weak-spot targeting: notes you've missed come up more often.
@@ -119,7 +129,7 @@ export function PitchMatch() {
     const name = midiToName(midi);
     const hist = st.noteHistory[name] ?? [];
     const reliable = hist.length >= 3 && hist.slice(-3).every(Boolean);
-    const earsOnly = cold || embed?.bonus === 'ears-only' || (reliable && Math.random() < 0.35);
+    const earsOnly = embed?.bonus === 'ears-only' || (reliable && Math.random() < 0.35);
     let timbre = timbres[Math.floor(Math.random() * timbres.length)];
     let newSound = false;
     if (embed?.bonus === 'new-timbre') {
@@ -129,7 +139,7 @@ export function PitchMatch() {
         newSound = true;
       }
     }
-    const doubling = !cold && st.headphones && hist.length < DOUBLING_LEVELS.length ? DOUBLING_LEVELS[hist.length] : null;
+    const doubling = st.headphones && hist.length < DOUBLING_LEVELS.length ? DOUBLING_LEVELS[hist.length] : null;
     return {
       midi,
       timbre,
@@ -185,7 +195,8 @@ export function PitchMatch() {
       if (t.cold) {
         // A check, not practice: levels, note history and runs stay as they are.
         const today = dateKey();
-        updateSettings({ coldCheck: { date: today, done: COLD_CHECK_TRIALS - coldLeft(st, today) + 1 } });
+        // If nothing readable was sung there's nothing to compare, so that note comes round again.
+        if (res.score.accuracy != null) updateSettings({ coldCheck: { date: today, done: COLD_CHECK_TRIALS - coldLeft(st, today) + 1 } });
       } else {
         const out = recordOutcome(st.pitchMatch ?? initialState(PM_LEVERS), PM_LEVERS, success);
         change = out.change;
@@ -203,7 +214,7 @@ export function PitchMatch() {
         octaveError: res.score.octave,
         settleMs: res.score.settleMs,
         stability: res.score.stability,
-        difficulty: { tol: t.tol, hold: t.hold, gap: t.gap, timbre: t.timbre, earsOnly: t.earsOnly ? 1 : 0, doubling: t.doubling ?? 0 },
+        difficulty: { tol: t.tol, hold: t.hold, gap: t.gap, timbre: t.timbre, earsOnly: t.earsOnly ? 1 : 0, doubling: t.doubling ?? 0, ...(t.cold ? { fixed: 1 } : {}) },
         firstNoteCents: res.score.firstNoteCents,
         absCents: res.score.accuracy,
         ...(t.cold ? { probe: 'cold' } : {}),
@@ -237,7 +248,13 @@ export function PitchMatch() {
   }, [status]);
 
   const instruction =
-    phase === 'hear' ? (trial?.cold ? 'Daily check, no help: listen…' : 'Listen…') : phase === 'gap' ? 'Remember it…' : phase === 'sing' ? `Sing it and hold ${(trial?.hold ?? hold) / 1000} s` : 'Hear a note, then sing it back.';
+    phase === 'hear'
+      ? trial?.cold
+        ? 'Daily check, no help: listen…'
+        : (trial?.gap ?? gap) < READABLE_GAP_MS
+          ? "Listen. Hear it in your head, don't hum."
+          : 'Listen…'
+      : phase === 'gap' ? "Hear it in your head. Don't hum." : phase === 'sing' ? `Sing it and hold ${(trial?.hold ?? hold) / 1000} s` : 'Hear a note, then sing it back.';
 
   return (
     <main className="screen">
@@ -252,7 +269,7 @@ export function PitchMatch() {
       )}
       <MicGate status={mic.status} error={mic.error}>
         <div className="levels muted small">
-          ±{tol}¢ · hold {hold / 1000}s · gap {gap / 1000}s{!s.range && ' · default range (run the range finder)'}
+          ±{trial?.cold ? trial.tol : tol}¢ · hold {(trial?.cold ? trial.hold : hold) / 1000}s · gap {(trial?.cold ? trial.gap : gap) / 1000}s{!s.range && ' · default range (run the range finder)'}
         </div>
         <section className="card">
           <p className="instruction" aria-live="polite">

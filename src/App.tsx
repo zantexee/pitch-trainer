@@ -6,6 +6,7 @@ import { Diagnostics } from './screens/Diagnostics';
 import { RangeFinder } from './screens/RangeFinder';
 import { DroneMode } from './screens/DroneMode';
 import { PitchMatch } from './screens/PitchMatch';
+import { Echo } from './screens/Echo';
 import { OctaveJump } from './screens/OctaveJump';
 import { ScaleLadder } from './screens/ScaleLadder';
 import { EarHub } from './screens/ear/EarHub';
@@ -34,6 +35,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/range': () => <RangeFinder />,
   '/drone': () => <DroneMode />,
   '/match': () => <PitchMatch />,
+  '/echo': () => <Echo />,
   '/octave': () => <OctaveJump />,
   '/ladder': () => <ScaleLadder />,
   '/ear/higher-lower': () => <HigherLower />,
