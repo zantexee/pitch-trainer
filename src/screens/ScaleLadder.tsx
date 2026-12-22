@@ -15,6 +15,7 @@ import { listen, sleep } from '../modules/listen';
 import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
 import { PitchTrace } from '../ui/PitchTrace';
+import { Dock } from '../ui/Dock';
 import { CentsNeedle } from '../ui/CentsNeedle';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
@@ -253,13 +254,15 @@ export function ScaleLadder() {
           Stage {stage + 1}: {LADDER_STAGES[stage]}
         </div>
         <section className="card">
-          <div className="chips">
-            {(['names', 'degrees', 'solfege'] as const).map((m) => (
-              <button key={m} className={`chip ${s.labelMode === m ? 'on' : ''}`} aria-pressed={s.labelMode === m} onClick={() => updateSettings({ labelMode: m })}>
-                {m === 'names' ? 'C D E' : m === 'degrees' ? '1 2 3' : 'do re mi'}
-              </button>
-            ))}
-          </div>
+          {!embed && (
+            <div className="chips">
+              {(['names', 'degrees', 'solfege'] as const).map((m) => (
+                <button key={m} className={`chip ${s.labelMode === m ? 'on' : ''}`} aria-pressed={s.labelMode === m} onClick={() => updateSettings({ labelMode: m })}>
+                  {m === 'names' ? 'C D E' : m === 'degrees' ? '1 2 3' : 'do re mi'}
+                </button>
+              ))}
+            </div>
+          )}
           {(phase === 'ready' || phase === 'paused') && !embed && (
             <>
               <div className="chips">
@@ -328,29 +331,35 @@ export function ScaleLadder() {
               </div>
               {phase === 'steps' && cur && <PitchTrace a4={s.a4} targetHz={noteToFreq(ladder.tonic + cur.offset, s.a4)} toleranceCents={TOL} height={160} />}
               {phase === 'steps' && (
-                <div className="row">
-                  <button className="btn" onClick={playTonic}>
-                    ♪ Tonic
-                  </button>
-                  {!s.ladderTimed && (
-                    <button className="btn" onClick={skipStep}>
-                      Skip step
+                <>
+                  <div className="row">
+                    <button className="btn" onClick={playTonic}>
+                      ♪ Tonic
                     </button>
-                  )}
-                  {!embed && (
-                    <button className="btn grow" onClick={() => (abort.current?.abort(), drone.stop(), setPhase('paused'))}>
-                      ❚❚ Pause
-                    </button>
-                  )}
-                </div>
+                  </div>
+                  <Dock>
+                    {!embed && (
+                      <button className={`btn ${s.ladderTimed ? 'grow' : ''}`} onClick={() => (abort.current?.abort(), drone.stop(), setPhase('paused'))}>
+                        ❚❚ Pause
+                      </button>
+                    )}
+                    {!s.ladderTimed && (
+                      <button className="btn grow" onClick={skipStep}>
+                        Skip step
+                      </button>
+                    )}
+                  </Dock>
+                </>
               )}
               {phase === 'done' && (
                 <>
                   {msg && <div className="pb">★ {msg}</div>}
-                  <button className="btn primary" onClick={() => void run()}>
-                    Next ladder
-                    <span className="auto-bar" style={{ animationDuration: '3000ms' }} />
-                  </button>
+                  <Dock>
+                    <button className="btn primary grow" onClick={() => void run()}>
+                      Next ladder
+                      <span className="auto-bar" style={{ animationDuration: '3000ms' }} />
+                    </button>
+                  </Dock>
                 </>
               )}
             </>

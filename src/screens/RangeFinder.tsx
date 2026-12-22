@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { shortDate } from '../i18n/dates';
 import { live } from '../audio';
 import { freqToMidi, midiToName } from '../lib/notes';
 import { DEFAULT_RANGE, REGISTER_LABEL, steadyExtremes, type MidiSample, type Register, type Span, type VoiceRange } from '../lib/range';
@@ -250,7 +251,7 @@ export function RangeHistory({ history }: { history: RangeRecord[] }) {
         )}
         {recs.map((r, i) => (
           <text key={`d${i}`} x={x(i)} y={H - 1} fontSize={9} fill="var(--muted)" textAnchor="middle">
-            {new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            {shortDate(new Date(r.ts))}
           </text>
         ))}
       </svg>

@@ -22,6 +22,7 @@ import { TIMBRES } from '../audio/synth';
 import { PitchTrace } from '../ui/PitchTrace';
 import { CentsNeedle } from '../ui/CentsNeedle';
 import { ResultCard } from '../ui/ResultCard';
+import { Dock } from '../ui/Dock';
 
 // Pitch Match: a note plays → short gap → you sing it → score.
 
@@ -280,16 +281,16 @@ export function PitchMatch() {
               ) : (
                 <PitchTrace a4={s.a4} targetHz={noteToFreq(trial.midi, s.a4)} toleranceCents={trial.tol} />
               )}
-              <div className="row">
+              <Dock>
                 {!embed && (
                   <button className="btn" onClick={() => (abort.current?.abort(), setPhase('paused'))}>
                     ❚❚ Pause
                   </button>
                 )}
                 <button className="btn grow" onClick={skip}>
-                  Skip ›
+                  Skip note
                 </button>
-              </div>
+              </Dock>
             </>
           )}
           {phase === 'result' && outcome && trial && (

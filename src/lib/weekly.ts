@@ -12,6 +12,8 @@ export interface WeekStats {
 export interface WeeklySummary {
   thisWeek: WeekStats;
   lastWeek: WeekStats;
+  /** last week up to the same weekday, so a week in progress is compared fairly */
+  sameDays: WeekStats;
   /** module with the biggest accuracy gain vs last week */
   improved: { module: string; from: number; to: number } | null;
 }
@@ -67,5 +69,7 @@ export async function weeklySummary(log: PracticeLog, today = dateKey()): Promis
     const to = Math.round((100 * B.filter(ok).length) / B.length);
     if (to - from >= 5 && (!improved || to - from > improved.to - improved.from)) improved = { module: m, from, to };
   }
-  return { thisWeek: weekStats(log, cur, ws, today), lastWeek: weekStats(log, last, prev, today), improved };
+  const sameDay = addDays(today, -7);
+  const same = last.filter((a) => a.ts < startOfDayMs(addDays(sameDay, 1)));
+  return { sameDays: weekStats(log, same, prev, sameDay), thisWeek: weekStats(log, cur, ws, today), lastWeek: weekStats(log, last, prev, today), improved };
 }

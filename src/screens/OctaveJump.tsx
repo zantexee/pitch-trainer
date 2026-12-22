@@ -18,6 +18,7 @@ import { MicGate } from '../ui/MicGate';
 import { PitchTrace } from '../ui/PitchTrace';
 import { CentsNeedle } from '../ui/CentsNeedle';
 import { ResultCard } from '../ui/ResultCard';
+import { Dock } from '../ui/Dock';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
 
@@ -219,16 +220,16 @@ export function OctaveJump() {
                 <>
                   <CentsNeedle state={phase === 'sing' ? liveState : null} toleranceCents={tol} holdMs={HOLD_MS} />
                   <PitchTrace a4={s.a4} targetHz={noteToFreq(task.target, s.a4)} toleranceCents={tol} />
-                  <div className="row">
+                  <Dock>
                     {!embed && (
                       <button className="btn" onClick={() => (abort.current?.abort(), setPhase('paused'))}>
                         ❚❚ Pause
                       </button>
                     )}
                     <button className="btn grow" onClick={() => void runTrial()}>
-                      Skip ›
+                      Skip note
                     </button>
-                  </div>
+                  </Dock>
                 </>
               )}
               {(phase === 'reveal' || phase === 'result') && outcome && (

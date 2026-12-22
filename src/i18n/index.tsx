@@ -2,15 +2,9 @@ import { useEffect } from 'react';
 import { DomTranslator } from './translator';
 import { RO } from './ro';
 import { updateSettings, useSettings } from '../lib/settings';
+import { resolveLang, type Lang, type LangSetting } from './lang';
 
-export type Lang = 'en' | 'ro';
-export type LangSetting = 'auto' | Lang;
-
-export function resolveLang(setting: LangSetting): Lang {
-  if (setting !== 'auto') return setting;
-  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
-  return langs.some((l) => l?.toLowerCase().startsWith('ro')) ? 'ro' : 'en';
-}
+export { resolveLang, type Lang, type LangSetting };
 
 const translator = new DomTranslator();
 

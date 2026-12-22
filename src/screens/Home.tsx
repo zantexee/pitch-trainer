@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { engine } from '../audio';
 import { go } from '../lib/router';
+import { openExercise } from '../lib/openExercise';
 import { updateSettings, useSettings } from '../lib/settings';
 import { streakNow, usePractice } from '../lib/practice';
 import { weeklySummary, MODULE_LABEL, type WeeklySummary } from '../lib/weekly';
@@ -12,16 +13,18 @@ import { resumeSession, startSession } from './Session';
 const MINUTES = [2, 5, 10];
 
 // Three big doors on Home; everything else lives under "More".
-const TILES = [
-  { path: '/scales', icon: '🎼', label: 'Scales & Drone' },
-  { path: '/ear', icon: '👂', label: 'Ear training' },
+// `silent` ones aren't exercises themselves, so opening them doesn't turn sound on.
+const open = (x: { path: string; silent?: boolean }) => (x.silent ? go(x.path) : void openExercise(x.path));
+const TILES: { path: string; icon: string; label: string; silent?: boolean }[] = [
+  { path: '/scales', icon: '🎹', label: 'Scales & Drone' },
+  { path: '/ear', icon: '👂', label: 'Ear training', silent: true },
   { path: '/match', icon: '🎯', label: 'Pitch Match' },
 ];
-const MORE = [
+const MORE: { path: string; label: string; sub: string; silent?: boolean }[] = [
   { path: '/octave', label: 'Octave Jump', sub: 'Same note, another register' },
   { path: '/ladder', label: 'Scale Ladder', sub: 'Sing up and down the scale' },
   { path: '/drone', label: 'Drone', sub: 'Holds, intervals, slides' },
-  { path: '/progress', label: 'Progress', sub: 'Streak, calendar, weak spots' },
+  { path: '/progress', label: 'Progress', sub: 'Streak, calendar, weak spots', silent: true },
   { path: '/range', label: 'Voice range', sub: 'Re-test monthly' },
 ];
 
@@ -90,7 +93,7 @@ export function Home() {
             </span>
           </button>
         )}
-        <div className="chips center-chips">
+        <div className="chips home-chips">
           {MINUTES.map((m) => (
             <button key={m} className={`chip ${s.sessionMinutes === m ? 'on' : ''}`} aria-pressed={s.sessionMinutes === m} onClick={() => updateSettings({ sessionMinutes: m })}>
               {m} min
@@ -106,7 +109,7 @@ export function Home() {
           </button>
         )}
         {needsRange && (
-          <button className="btn ghost" onClick={() => go('/range')}>
+          <button className="btn ghost" onClick={() => void openExercise('/range')}>
             🎤 Find my range · 1 min
           </button>
         )}
@@ -115,7 +118,7 @@ export function Home() {
       </>
       <nav className="tiles" aria-label="Practice">
         {TILES.map((t) => (
-          <button key={t.path} className="tile" onClick={() => go(t.path)}>
+          <button key={t.path} className="tile" onClick={() => open(t)}>
             <span className="tile-icon" aria-hidden="true">
               {t.icon}
             </span>
@@ -130,7 +133,7 @@ export function Home() {
         <button className="card week-card" onClick={() => go('/progress')}>
           <div className="week-row">
             <span>
-              <strong>This week</strong>
+              <strong>This week so far</strong>
             </span>
             <span className="muted small">Progress ›</span>
           </div>
@@ -145,7 +148,7 @@ export function Home() {
             {week.thisWeek.pct != null && (
               <span>
                 <strong>{week.thisWeek.pct}%</strong> right
-                {week.lastWeek.pct != null && week.thisWeek.pct > week.lastWeek.pct && <span className="up"> ↑{week.thisWeek.pct - week.lastWeek.pct}</span>}
+                {week.sameDays.pct != null && week.thisWeek.pct > week.sameDays.pct && <span className="up"> ↑{week.thisWeek.pct - week.sameDays.pct}</span>}
               </span>
             )}
           </div>
@@ -167,7 +170,7 @@ export function Home() {
             </div>
             <nav className="sheet-list">
               {MORE.map((m) => (
-                <button key={m.path} className="mode row-mode" onClick={() => go(m.path)}>
+                <button key={m.path} className="mode row-mode" onClick={() => open(m)}>
                   <strong>{m.label}</strong>
                   <span className="muted small">{m.path === '/range' && needsRange ? 'Not measured yet' : m.sub}</span>
                 </button>

@@ -16,6 +16,7 @@ import { MicGate } from '../ui/MicGate';
 import { Keyboard } from '../ui/Keyboard';
 import { CentsNeedle } from '../ui/CentsNeedle';
 import { PitchTrace } from '../ui/PitchTrace';
+import { Dock } from '../ui/Dock';
 
 // Scales menu: any major or minor scale. Tap its notes, let it play up and
 // down, or sing it: each note plays, then waits until you match it.
@@ -318,18 +319,20 @@ export function Scales() {
         </div>
       </section>
 
-      <div className="tabs" role="tablist">
-        {(
-          [
-            ['listen', 'Play'],
-            ['sing', 'Sing it'],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {!singing && (
+        <div className="tabs" role="tablist">
+          {(
+            [
+              ['listen', 'Play'],
+              ['sing', 'Sing it'],
+            ] as [Tab, string][]
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'listen' && (
         <section className="card">
@@ -345,16 +348,18 @@ export function Scales() {
           ) : (
             <p className="instruction">Tap any highlighted key, or play the whole scale up and down on a loop.</p>
           )}
-          <div className="row">
+          <Dock>
             {phase !== 'playing' && (
               <button className="btn primary grow big" onClick={() => void playScale()}>
                 ▶ Play scale
               </button>
             )}
-            <button className="btn grow big stop" onClick={stopAll}>
-              ■ Stop
-            </button>
-          </div>
+            {(phase === 'playing' || held != null || droneOn) && (
+              <button className="btn grow big stop" onClick={stopAll}>
+                ■ Stop
+              </button>
+            )}
+          </Dock>
         </section>
       )}
 
@@ -378,9 +383,11 @@ export function Scales() {
                     Tip: switch to Drone to hear each note the whole time while you sing
                   </button>
                 )}
-                <button className="btn-huge" onClick={() => void singScale()}>
-                  Sing {name}
-                </button>
+                <Dock>
+                  <button className="btn primary grow big" onClick={() => void singScale()}>
+                    Sing {name}
+                  </button>
+                </Dock>
               </>
             )}
             {(phase === 'hear' || phase === 'match') && cur != null && (
@@ -398,7 +405,7 @@ export function Scales() {
                     <span key={i} className={marks[i] === 'ok' ? 'ok' : marks[i] === 'skip' ? 'skip' : i === idx ? 'cur' : ''} />
                   ))}
                 </div>
-                <div className="row">
+                <Dock>
                   {!constantMode && (
                     <button className="btn" onClick={replay}>
                       ↻ Hear it
@@ -410,7 +417,7 @@ export function Scales() {
                   <button className="btn grow stop" onClick={stopAll}>
                     ■ Stop
                   </button>
-                </div>
+                </Dock>
               </>
             )}
             {phase === 'done' && (
@@ -424,7 +431,7 @@ export function Scales() {
                     <div className="muted small">{name}, up and down</div>
                   </div>
                 </div>
-                <div className="row">
+                <Dock>
                   <button className="btn primary grow" onClick={() => void singScale()}>
                     Again
                   </button>
@@ -440,7 +447,7 @@ export function Scales() {
                   >
                     Next key ({KEY_NAMES[(s.scaleKey + 7) % 12]})
                   </button>
-                </div>
+                </Dock>
               </>
             )}
           </section>

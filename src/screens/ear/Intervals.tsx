@@ -6,6 +6,7 @@ import { INTERVAL_LEVELS, INTERVAL_NAMES, type IntervalDir } from '../../engine/
 import { INTERVAL_INFO } from '../../engine/intervalInfo';
 import type { Timbre } from '../../audio/synth';
 import { useAutoStart } from '../../lib/embed';
+import { Dock } from '../../ui/Dock';
 import { bump, weakness, weightedPick } from '../../engine/weights';
 import { Answers, EAR_ADAPTIVE, EarShell, FeedbackLine, LEVEL_LEVER, playSeq, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import type { Dimension } from '../../engine/roundStats';
@@ -120,9 +121,11 @@ export function Intervals() {
               </div>
             )}
             {waiting && (
-              <button className="btn-huge" onClick={goOn}>
-                Next ›
-              </button>
+              <Dock>
+                <button className="btn primary grow big" onClick={goOn}>
+                  Next ›
+                </button>
+              </Dock>
             )}
             <button className="btn" onClick={() => play(q)}>
               ↻ Replay

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AttemptScore, PitchSample } from '../pitch/scoring';
 import { cents } from '../lib/notes';
+import { Dock } from './Dock';
 
 // After each attempt: verdict, your trace over the target and Next. The
 // numbers and Replay / Hear my attempt sit behind "Details" to keep it calm.
-// Auto-advances unless you tap.
+// Auto-advances unless you tap; a miss stays up longer so it can be read.
+
+/** Shortest time a missed note's result stays on screen. */
+export const MISS_MS = 3000;
 
 interface Props {
   score: AttemptScore;
@@ -30,7 +34,8 @@ const HEADLINE: Record<AttemptScore['verdict'], string> = {
 // Shape language matches the needle: ✓ filled, ◐ half, ○ hollow.
 const ICON: Record<AttemptScore['verdict'], string> = { locked: '', close: '◐ ', octave: '◐ ', off: '○ ', unreadable: '… ' };
 
-export function ResultCard({ score, samples, targetHz, toleranceCents, targetName, personalBest, onReplay, onHear, onNext, autoNextMs = 1500 }: Props) {
+export function ResultCard({ score, samples, targetHz, toleranceCents, targetName, personalBest, onReplay, onHear, onNext, autoNextMs: hitMs = 1500 }: Props) {
+  const autoNextMs = score.locked ? hitMs : Math.max(hitMs, MISS_MS);
   const [auto, setAuto] = useState(true);
   const next = useRef(onNext);
   next.current = onNext;
@@ -55,12 +60,12 @@ export function ResultCard({ score, samples, targetHz, toleranceCents, targetNam
       </div>
       {personalBest && <div className="pb">★ {personalBest}</div>}
       <MiniTrace samples={samples} targetHz={targetHz} toleranceCents={toleranceCents} />
-      <div className="row">
+      <Dock>
         <button className="btn primary grow" onClick={() => next.current()}>
           Next
           {auto && <span className="auto-bar" style={{ animationDuration: `${autoNextMs}ms` }} />}
         </button>
-      </div>
+      </Dock>
       <details className="result-details" onToggle={stop}>
         <summary>Details</summary>
         <dl className="stats">

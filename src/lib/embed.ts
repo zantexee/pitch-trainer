@@ -28,8 +28,10 @@ export function useAutoStart(ready: boolean, start: () => void) {
   fn.current = start;
   useEffect(() => {
     if (!embed || !ready || done.current) return;
-    done.current = true;
-    const id = setTimeout(() => fn.current(), 250);
+    const id = setTimeout(() => {
+      done.current = true; // only once it has really started (dev StrictMode mounts twice)
+      fn.current();
+    }, 250);
     return () => clearTimeout(id);
   }, [embed, ready]);
 }

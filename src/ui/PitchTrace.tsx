@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { live } from '../audio';
 import { freqToMidi, midiToName } from '../lib/notes';
 import { zoneFor } from '../pitch/scoring';
+import { easeView, traceView, type View } from './traceView';
 
 // Scrolling pitch trace over the last few seconds, drawn on a canvas.
 // Target line + tolerance band when a target is given; note-name grid lines.
@@ -48,7 +49,7 @@ const STYLE = {
 export function PitchTrace({ a4, targetHz = null, toleranceCents = 50, seconds = 4, height = 200 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pts = useRef<Pt[]>([]);
-  const view = useRef<{ center: number | null }>({ center: null });
+  const view = useRef<{ center: number | null; zoom: View | null }>({ center: null, zoom: null });
   const props = useRef({ a4, targetHz, toleranceCents, seconds });
   props.current = { a4, targetHz, toleranceCents, seconds };
 
@@ -79,25 +80,26 @@ export function PitchTrace({ a4, targetHz = null, toleranceCents = 50, seconds =
       const now = performance.now();
       const targetMidi = p.targetHz ? freqToMidi(p.targetHz, p.a4) : null;
 
-      // Vertical range: ±6 semitones around the target, or follow the voice.
+      // Vertical range: close in on the target (wider only while the voice is
+      // further off), or ±6 semitones following the voice when there's no target.
       const recent = pts.current.filter((q) => q.midi != null && q.t > now - 1500).map((q) => q.midi!);
-      let center = targetMidi;
-      if (center == null) {
+      let lo: number;
+      let hi: number;
+      if (targetMidi != null) {
+        view.current.zoom = easeView(view.current.zoom, traceView(targetMidi, recent));
+        ({ lo, hi } = view.current.zoom);
+      } else {
         if (recent.length) {
           const m = recent[recent.length - 1];
           const v = view.current;
           v.center = v.center == null ? m : v.center + (m - v.center) * 0.08;
           if (Math.abs(m - v.center) > 5) v.center = m;
         }
-        center = view.current.center ?? 57;
-      } else if (recent.length) {
-        // keep an octave-off voice visible
-        const m = recent[recent.length - 1];
-        if (Math.abs(m - targetMidi!) > 6) center = (m + targetMidi!) / 2;
+        const center = view.current.center ?? 57;
+        lo = center - 6;
+        hi = center + 6;
       }
-      const span = Math.max(12, targetMidi != null && recent.length ? Math.abs(recent[recent.length - 1] - targetMidi) + 4 : 12);
-      const lo = center - span / 2;
-      const hi = center + span / 2;
+      const span = hi - lo;
       const y = (midi: number) => h - ((midi - lo) / (hi - lo)) * h;
       const x = (t: number) => w - ((now - t) / (p.seconds * 1000)) * w;
 
@@ -114,7 +116,8 @@ export function PitchTrace({ a4, targetHz = null, toleranceCents = 50, seconds =
         g.moveTo(0, y(m) + 0.5);
         g.lineTo(w, y(m) + 0.5);
         g.stroke();
-        if (natural) {
+        // zoomed in there's room to name the sharps too
+        if (natural || span < 7) {
           g.fillStyle = COLORS.label;
           g.fillText(midiToName(m), 4, y(m) - 7);
         }

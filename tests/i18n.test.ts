@@ -18,7 +18,21 @@ describe('Romanian translation', () => {
     expect(tr('Right note, 2 octaves high')).toBe('Nota corectă, 2 octave mai sus');
     expect(tr('Sing it and hold 1.5 s')).toBe('Cânt-o și ține-o 1.5 s');
   });
+  it('names every key the same way', () => {
+    expect(tr('C major')).toBe('C major');
+    expect(tr('Sing C major')).toBe('Cântă C major');
+    expect(tr('G harmonic minor')).toBe('G minor armonic');
+  });
+  it('translates singing instructions in full', () => {
+    expect(tr('Sing C4 in falsetto: one octave down')).toBe('Cântă C4 în falset: o octavă în jos');
+    expect(tr('Start above F#3 and slide down onto it.')).toBe('Pornește deasupra lui F#3 și glisează în jos pe ea.');
+    expect(tr('Start below F#3 and slide up onto it.')).toBe('Pornește sub F#3 și glisează în sus pe ea.');
+    expect(tr('Start clearly below the note, then slide.')).toBe('Pornește clar sub notă, apoi glisează.');
+    expect(tr('±50¢ · hold 0.5s · gap 0.3s · default range (run the range finder)')).toBe('±50¢ · ținere 0.5s · pauză 0.3s · ambitus implicit (fă testul de ambitus)');
+  });
   it('handles plurals', () => {
+    expect(tr('Keep going · 1 left')).toBe('Continuă · 1 rămasă');
+    expect(tr('Keep going · 4 left')).toBe('Continuă · 4 rămase');
     expect(tr('1 round left')).toBe('1 rundă rămasă');
     expect(tr('3 rounds left')).toBe('3 runde rămase');
     expect(tr('2 minutes today keeps your 1-day streak.')).toBe('2 minute azi îți păstrează seria de 1 zi.');

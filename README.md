@@ -81,7 +81,7 @@ src/
     drone.ts          sustained drone (root / +5th / +octave), volume, duck-and-check
     mic.ts            getUserMedia with processing off, analyser, device list
   db/db.ts            Dexie (IndexedDB): settings now, attempt history from M1
-  ui/                 AudioGate (tap-to-start + resume overlay), PitchTrace canvas
+  ui/                 Dock (the bottom bar for Play, Stop, Skip and Next), AudioGate (tap-to-start + resume overlay), PitchTrace canvas
   screens/            Home, Diagnostics
 tests/                Vitest suites + synthetic signal generator
 ```
@@ -94,11 +94,11 @@ All logic that needs testing is plain TypeScript without React or Web Audio, so 
 - **Drone** (`screens/DroneMode.tsx`): pick a note on the keyboard (limited to your range) or roll a random one. Choose the timbre, voicing (root, +5th, +octave) and volume.
   - *Free*: with headphones, a continuous needle plus a chime on lock. Without headphones it uses **duck-and-check**: every 3 s the drone fades out for 0.6 s, the mic measures you in the gap (`engine.openListenWindow`), and a ✓/↑/↓ chip shows the result.
   - *Hold* (1 s → 3 s → 5 s, levels up on success), *Degrees* ("sing the 5th above the drone"), and *Slide* (alternates from above and from below; the attempt must start clearly on the right side). With headphones the drone keeps playing. Without them it plays for 2.5 s, fades out, and then you sing (call and response).
-- **Pitch Match** (`screens/PitchMatch.tsx`): note (1.2 s) → memory gap → sing and hold → score → result card → auto-next after 1.5 s unless you tap. Pause and Skip are always available. An interruption pauses the session.
+- **Pitch Match** (`screens/PitchMatch.tsx`): note (1.2 s) → memory gap → sing and hold → score → result card → auto-next after 1.5 s (3 s after a miss) unless you tap. Pause and Skip are always available. An interruption pauses the session.
   - Difficulty levers (`engine/adaptive.ts`): tolerance 50/35/25/15¢, hold 0.5/1/1.5/2 s, gap 0.3/1/2/3 s, note spread 3/5/7/12 semitones, and timbre set (Bright → +Pure → all). Over the last 12 attempts (minimum 8), success above 90% raises one lever (round-robin) and below 70% lowers the most recently raised one.
   - **Ears-only trials:** once a note has succeeded 3 times in a row, 35% of its trials hide the trace and needle until the result.
   - **Doubling:** with headphones on, the first 3 times a note appears it keeps playing quietly while you sing, at 35% → 18% → 8% volume. Without headphones the mic would pick it up, so doubling is off.
-- **Feedback UI** (`ui/`): the scrolling trace is green inside tolerance, amber within 2× tolerance and grey otherwise. The needle shows a dot position plus an arrow word (↑ higher / ↓ lower / ✓ locked / "Right note, one octave low"), so direction never depends on colour alone. A hold-progress bar fills toward the lock, which plays a soft chime and a small pop. The result card shows your trace over the target, accuracy (mean |¢|), stability (SD), settle time, ▶ Target, 🎧 My attempt and Next.
+- **Feedback UI** (`ui/`): the scrolling trace is zoomed to ±2 semitones around the target (wider only while your voice is further off), green inside tolerance, amber within 2× tolerance and grey otherwise. The needle shows a dot position plus an arrow word (↑ higher / ↓ lower / ✓ locked / "Right note, one octave low"), so direction never depends on colour alone. A hold-progress bar fills toward the lock, which plays a soft chime and a small pop. The result card shows your trace over the target, accuracy (mean |¢|), stability (SD), settle time, ▶ Target, 🎧 My attempt and Next.
 - **"Hear my attempt"** uses `MediaRecorder` in memory only. The recording is discarded when the next attempt starts or the screen closes.
 - Every attempt is stored in IndexedDB (`attempts` table: timestamp, module, target, result, cents error, octave error, settle time, stability, difficulty) for the M4 progress screens.
 
@@ -159,7 +159,7 @@ Silence tests: digital silence, quiet room noise after calibration, and loud whi
 
 ### iOS handling
 
-- The AudioContext is created and resumed only inside a tap (the **Tap to start** gate), with a silent one-sample unlock blip.
+- The AudioContext is created and resumed only inside a tap (the one that opens an exercise, or the **Tap to start** gate after a reload), with a silent one-sample unlock blip.
 - `navigator.audioSession` is feature-detected. It's set to `play-and-record` before `getUserMedia`, and to `playback` otherwise.
 - On `visibilitychange` / `pageshow`, the app resumes the context and **checks that `currentTime` is advancing**. If it isn't (WebKit bug 291892 in home-screen PWAs), it closes and recreates the context and re-attaches the mic. As a last resort it shows **Tap to resume audio**. Interruptions (`interrupted` state) show the same overlay.
 - Mic tracks stop when you leave the Diagnostics screen, which clears the orange indicator.
@@ -171,14 +171,14 @@ Silence tests: digital silence, quiet room noise after calibration, and loud whi
 ### Daily Mix, streaks and progress (M4)
 
 - **Start** builds a session (`engine/session.ts`) of 60–90 s rounds for 2, 5 or 10 minutes, never the same exercise twice in a row. Each day has a theme that rotates: *Octave Day*, *Drone Day*, *Ear Day*, *Mystery Mix* (random weights). **🤫 Silent** makes it ears-only.
-- The runner (`screens/Session.tsx`) shows a short intro card per round, a countdown and a segmented progress bar, with Pause, Next round and ✕ End. When time runs out the current trial finishes first ("last one"), so you're never cut off mid-note. The mic stays open for the whole session (reference-counted in `useSingingMic`). Each mode runs "embedded" (`lib/embed.ts`): no header or setup, it starts by itself and reports each trial.
+- The runner (`screens/Session.tsx`) shows a short intro card per round, a countdown and a segmented progress bar, with Pause, Skip note, Skip round and ✕ End. After ending early, **Keep going** picks up at the next unplayed round. When time runs out the current trial finishes first ("last one"), so you're never cut off mid-note. The mic stays open for the whole session (reference-counted in `useSingingMic`). Each mode runs "embedded" (`lib/embed.ts`): no header or setup, it starts by itself and reports each trial.
 - About 1 session in 4 has a **🎁 bonus round** in the middle: longest steady hold, an ears-only Pitch Match round, a reversed scale, a new timbre, or (if you memorised it over an hour ago) the Note of the day check.
 - Ending early saves the session; Home offers **Continue today's session**. The end summary shows %, per-round scores, personal bests, the streak, strongest vs. weakest exercise, and **One more round?**
 - **Practice time** is counted while a training screen is open, visible and its audio is running (`lib/practice.ts`, per local date key). A day counts at 2 minutes. **Streaks** (`engine/streaks.ts`) earn a freeze every 5 practice days (2 max), used automatically on a missed day. A broken streak can be **repaired** with 2 sessions (visits of 2+ min) within 48 h ("Life happens. Repair your 12-day streak…"). Optional weekly-goal mode (3/4/5 days a week). Today never breaks a streak.
 - **Weak-spot targeting** (`engine/weights.ts`): notes in Pitch Match, scale degrees and intervals are picked with weights from 1 (always right) to 3 (always wrong). Octave Jump already weights register pairs.
 - **Personal bests** (`lib/bests.ts`): longest steady hold, finest Higher-or-lower threshold, and best runs in a row per exercise. The first value is stored silently; only beating it gets a ★ message.
 - **Ear-drill rounds**: pick 10, 20, 50 or ∞ trials. The summary shows %, best run, where the problems were (by degree, interval, direction, size, register…), the most common mix-ups ("heard 3 as 5") and a breakdown bar chart.
-- **Progress** screen: streak card with mode switch, a 16-week calendar heatmap (freezes and repairs marked), this week vs. last, Pitch Match accuracy per note, scale-degree, interval and register-pair grids, the Higher-or-lower threshold chart, weekly median time-to-lock, personal bests and range over time. Home shows a compact weekly card ("Most improved: …").
+- **Progress** screen: streak card with mode switch, a 16-week calendar heatmap (freezes and repairs marked), this week so far (showing only gains over the same days last week), Pitch Match accuracy per note, scale-degree, interval and register-pair grids, the Higher-or-lower threshold chart, weekly median time-to-lock, personal bests and range over time. Home shows a compact weekly card ("Most improved: …").
 
 ### Languages (English / Română)
 

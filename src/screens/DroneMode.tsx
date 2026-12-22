@@ -18,6 +18,7 @@ import { PitchTrace } from '../ui/PitchTrace';
 import { CentsNeedle } from '../ui/CentsNeedle';
 import { Keyboard } from '../ui/Keyboard';
 import { ResultCard } from '../ui/ResultCard';
+import { Dock } from '../ui/Dock';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { recordBest } from '../lib/bests';
 
@@ -81,6 +82,7 @@ export function DroneMode() {
             midi={midi}
             pool={pool}
             droneOpts={droneOpts}
+            playing={playing}
             setPlaying={setPlaying}
             longest={embed.bonus === 'hold'}
             onRound={() => setMidi(chest[Math.floor(Math.random() * chest.length)] ?? midi)}
@@ -105,9 +107,6 @@ export function DroneMode() {
               <strong>{midiToName(midi)}</strong>
               <span className="muted small">drone</span>
             </div>
-            <button className={`btn ${playing ? 'on' : 'primary'}`} onClick={() => setPlaying(!playing)}>
-              {playing ? '■ Stop' : '∞ Play drone'}
-            </button>
             <button className="btn" onClick={random} aria-label="Random note in range">
               🎲
             </button>
@@ -153,7 +152,7 @@ export function DroneMode() {
         </div>
 
         {tab === 'free' && <FreeMode key={`${midi}-${s.headphones}`} midi={midi} playing={playing} setPlaying={setPlaying} />}
-        {tab !== 'free' && <Challenge key={tab} kind={tab} midi={midi} pool={pool} droneOpts={droneOpts} setPlaying={setPlaying} />}
+        {tab !== 'free' && <Challenge key={tab} kind={tab} midi={midi} pool={pool} droneOpts={droneOpts} playing={playing} setPlaying={setPlaying} />}
       </MicGate>
     </main>
   );
@@ -229,11 +228,11 @@ function FreeMode({ midi, playing, setPlaying }: { midi: number; playing: boolea
       <p className="instruction">
         {s.headphones ? `Sing ${midiToName(midi)} with the drone and lock in.` : `Sing ${midiToName(midi)} with the drone. Every 3 s it drops out briefly to check you.`}
       </p>
-      {!playing && (
-        <button className="btn primary" onClick={() => setPlaying(true)}>
-          ∞ Play drone
+      <Dock>
+        <button className={`btn grow big ${playing ? 'stop' : 'primary'}`} onClick={() => setPlaying(!playing)}>
+          {playing ? '■ Stop' : '∞ Play drone'}
         </button>
-      )}
+      </Dock>
       {s.headphones ? (
         <CentsNeedle state={state} toleranceCents={FREE_TOL} holdMs={1000} />
       ) : (
@@ -259,13 +258,14 @@ interface ChallengeProps {
   midi: number;
   pool: number[];
   droneOpts: Parameters<typeof drone.start>[1];
+  playing: boolean;
   setPlaying: (b: boolean) => void;
   /** bonus round: hold as long as you can */
   longest?: boolean;
   onRound?: () => void;
 }
 
-function Challenge({ kind, midi, pool, droneOpts, setPlaying, longest, onRound }: ChallengeProps) {
+function Challenge({ kind, midi, pool, droneOpts, playing, setPlaying, longest, onRound }: ChallengeProps) {
   const embed = useEmbed();
   const s = useSettings();
   const [phase, setPhase] = useState<'idle' | 'listen-drone' | 'sing' | 'result'>('idle');
@@ -381,6 +381,18 @@ function Challenge({ kind, midi, pool, droneOpts, setPlaying, longest, onRound }
     setOutcome(null);
   };
 
+  const running = phase === 'listen-drone' || phase === 'sing';
+  const stop = () => {
+    abort.current?.abort();
+    setPlaying(false);
+    setPhase('idle');
+  };
+  const skipNote = () => {
+    abort.current?.abort();
+    pendingRun.current = true;
+    next();
+  };
+
   return (
     <section className="card">
       <p className="instruction">{task.text}</p>
@@ -393,10 +405,26 @@ function Challenge({ kind, midi, pool, droneOpts, setPlaying, longest, onRound }
           ))}
         </div>
       )}
-      {phase === 'idle' && (
-        <button className="btn primary" onClick={() => void run()}>
-          Go
-        </button>
+      {embed && running && (
+        <Dock>
+          <button className="btn grow" onClick={skipNote}>
+            Skip note
+          </button>
+        </Dock>
+      )}
+      {!embed && phase !== 'result' && (
+        <Dock>
+          {phase === 'idle' && (
+            <button className="btn primary grow big" onClick={() => void run()}>
+              Go
+            </button>
+          )}
+          {(running || playing) && (
+            <button className="btn grow big stop" onClick={stop}>
+              ■ Stop
+            </button>
+          )}
+        </Dock>
       )}
       {phase === 'listen-drone' && <div className="phase">Listen…</div>}
       {phase === 'sing' && (
@@ -404,9 +432,6 @@ function Challenge({ kind, midi, pool, droneOpts, setPlaying, longest, onRound }
           <div className="phase">Sing!</div>
           <CentsNeedle state={state} toleranceCents={task.tol} holdMs={task.holdMs} />
           <PitchTrace a4={s.a4} targetHz={noteToFreq(task.target, s.a4)} toleranceCents={task.tol} />
-          <button className="btn ghost" onClick={() => (abort.current?.abort(), setPhase('idle'))}>
-            Skip
-          </button>
         </>
       )}
       {phase === 'result' && outcome && (
