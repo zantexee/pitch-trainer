@@ -8,17 +8,17 @@ import { nextRun } from '../lib/bests';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { freqToMidi, midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE } from '../lib/range';
-import { go } from '../lib/router';
 import { getSettings, updateSettings, useSettings } from '../lib/settings';
 import { useEngineStatus } from '../lib/useEngine';
 import { sleep } from '../modules/listen';
 import { useSingingMic } from '../modules/useSingingMic';
 import { LiveAttempt, type AttemptLive } from '../pitch/attempt';
 import type { PitchSample } from '../pitch/scoring';
-import { CentsNeedle } from '../ui/CentsNeedle';
+import { SingStatus } from '../ui/SingStatus';
 import { Dock } from '../ui/Dock';
 import { MicGate } from '../ui/MicGate';
 import { MISS_MS } from '../ui/ResultCard';
+import { BackButton, Icon } from '../ui/Icon';
 
 // Echo: a short tune plays, you keep it in your head for a moment, then sing
 // the whole of it back on "la". Adults miss about twice as many notes in short
@@ -236,9 +236,7 @@ export function Echo() {
     <main className="screen">
       {!embed && (
         <header className="bar">
-          <button className="btn ghost" onClick={() => go('/')}>
-            ‹ Home
-          </button>
+          <BackButton />
           <h2>Echo</h2>
           <span className="muted small push">{tally.n > 0 && `${tally.ok}/${tally.n}`}</span>
         </header>
@@ -264,15 +262,15 @@ export function Echo() {
               <div className="echo-notes" aria-hidden="true">
                 {trial.notes.map((_, i) => (
                   <span key={i} className={`echo-note ${phase === 'sing' && trial.help ? (i < at ? 'past' : i === at ? 'cur' : '') : ''}`}>
-                    ♪
+                    <Icon name="note" />
                   </span>
                 ))}
               </div>
-              <CentsNeedle state={phase === 'sing' ? liveState : null} toleranceCents={ECHO_TOL} holdMs={LOCK_MS} hidden={!trial.help} />
+              <SingStatus state={phase === 'sing' ? liveState : null} toleranceCents={ECHO_TOL} holdMs={LOCK_MS} hidden={!trial.help} />
               <Dock>
                 {!embed && (
                   <button className="btn" onClick={() => (abort.current?.abort(), setPhase('paused'))}>
-                    ❚❚ Pause
+                    <Icon name="pause" /> Pause
                   </button>
                 )}
                 <button className="btn grow" onClick={() => void runTrial()}>
@@ -296,7 +294,7 @@ export function Echo() {
                 ))}
               </div>
               <button className="btn" onClick={() => (setAuto(false), play(trial.notes))}>
-                ▶ Hear it
+                <Icon name="play" /> Hear it
               </button>
               <Dock>
                 {!result.ok && (

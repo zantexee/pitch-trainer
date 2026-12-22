@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { calendarDays, shortDate } from '../i18n/dates';
-import { go } from '../lib/router';
 import { updateSettings, useSettings } from '../lib/settings';
 import { midiToName } from '../lib/notes';
 import { DEFAULT_RANGE, notesInRange, REGISTER_LABEL, REGISTERS, type Register } from '../lib/range';
@@ -14,6 +13,7 @@ import { ThresholdChart, type Point } from './ear/HigherLower';
 import { checkError, firstNoteError, noteTendencies, type Tendency } from '../engine/noteStats';
 import { GoalCard } from '../ui/GoalCard';
 import { RangeHistory } from './RangeFinder';
+import { BackButton } from '../ui/Icon';
 
 // Everything you've done, at a glance. All computed locally.
 
@@ -44,16 +44,14 @@ export function Progress() {
   return (
     <main className="screen">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')}>
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Progress</h2>
       </header>
 
       <section className="card">
         <div className="streak-big">
           <div>
-            <div className="streak-num">🔥 {streak.current}</div>
+            <div className="streak-num">{streak.current}</div>
             <div className="muted small">{streak.mode === 'daily' ? 'day streak' : `week streak (${streak.weeklyGoal} days a week)`}</div>
           </div>
           <dl className="kv compact">
@@ -63,7 +61,7 @@ export function Progress() {
             </div>
             <div className="kv-row">
               <dt>Freezes</dt>
-              <dd>{streak.mode === 'daily' ? `${'❄'.repeat(streak.freezes) || '0'}` : '—'}</dd>
+              <dd>{streak.mode === 'daily' ? streak.freezes : '—'}</dd>
             </div>
             <div className="kv-row">
               <dt>Practice days</dt>

@@ -9,6 +9,7 @@ import { useAutoStart } from '../../lib/embed';
 import { recordBest } from '../../lib/bests';
 import { Answers, EarShell, FeedbackLine, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import { HL_DIMS, hlTags } from '../../engine/roundStats';
+import { Icon } from '../../ui/Icon';
 
 // Two tones: is the second higher or lower? Adaptive staircase in cents.
 
@@ -131,7 +132,7 @@ export function HigherLower() {
             <FeedbackLine fb={fb} />
             {pb && <div className="pb">★ {pb}</div>}
             <button className="btn" onClick={() => play(trial)}>
-              ↻ Replay
+              <Icon name="replay" /> Replay
             </button>
           </>
         )}
@@ -165,9 +166,9 @@ export function ThresholdChart({ points }: { points: Point[] }) {
             </text>
           </g>
         ))}
-        <path d={d} fill="none" stroke="var(--blue)" strokeWidth={2} />
+        <path d={d} fill="none" stroke="var(--chart)" strokeWidth={2} />
         {pts.map((p, i) => (
-          <circle key={i} cx={x(i)} cy={ly(p.threshold)} r={2.5} fill="var(--blue)" />
+          <circle key={i} cx={x(i)} cy={ly(p.threshold)} r={2.5} fill="var(--chart)" />
         ))}
       </svg>
       <p className="muted small">Lower is better. One point per day.</p>

@@ -9,6 +9,7 @@ import { useSingingMic } from '../../modules/useSingingMic';
 import { MicGate } from '../../ui/MicGate';
 import { EarShell, playSeq } from './common';
 import { useEmbed } from '../../lib/embed';
+import { Icon } from '../../ui/Icon';
 
 // Pitch-memory side quest: hear one note in the morning, sing it from memory
 // later. Experimental: some adults partly learn absolute pitch, most improve
@@ -74,7 +75,7 @@ export function NoteOfDay() {
               {describeMemory(nd.result.cents)}
             </p>
             <button className="btn" onClick={() => playSeq([nd.midi], { timbre: 'pad', dur: 1.2 })}>
-              ▶ Hear it
+              <Icon name="play" /> Hear it
             </button>
             <p className="muted small">A new note tomorrow.</p>
           </>

@@ -23,6 +23,7 @@ import { Intervals } from './ear/Intervals';
 import { WhichOctave } from './ear/WhichOctave';
 import { NoteOfDay } from './ear/NoteOfDay';
 import { WarmUp } from './WarmUp';
+import { Icon } from '../ui/Icon';
 
 // Daily Mix runner: a sequence of short rounds, each a different exercise,
 // with a countdown. Time-up waits for the current trial to finish so you're
@@ -39,7 +40,6 @@ export function resumeSession() {
   go('/session');
 }
 
-const BONUS_ICON = '🎁';
 const INTRO_MS = 2200;
 // The very first round gets a quick title flash so sound starts within ~3 s of tapping Start.
 const FIRST_INTRO_MS = 600;
@@ -309,7 +309,7 @@ export function Session() {
     );
 
   const total = plan.rounds.length;
-  const label = round ? (round.bonus ? `${BONUS_ICON} ${BONUS_LABEL[round.bonus]}` : ROUND_LABEL[round.type]) : '';
+  const label = round ? (round.bonus ? BONUS_LABEL[round.bonus] : ROUND_LABEL[round.type]) : '';
   const showTimer = getSettings().showTimer;
   const mm = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 
@@ -317,7 +317,7 @@ export function Session() {
     <main className="screen session">
       <header className="session-bar">
         <button className="btn ghost icon" onClick={endEarly} aria-label="End session">
-          ✕
+          <Icon name="close" />
         </button>
         <div className="session-title">
           <strong>{label}</strong>
@@ -340,7 +340,7 @@ export function Session() {
       {phase === 'intro' && round && (
         <section className={`card intro ${round.bonus ? 'bonus' : ''}`} onClick={beginRound}>
           {index === 0 && <div className="theme-chip">{THEME_LABEL[plan.theme]}</div>}
-          {round.bonus && <div className="bonus-tag">{BONUS_ICON} Bonus round</div>}
+          {round.bonus && <div className="bonus-tag"><Icon name="gift" size={18} /> Bonus round</div>}
           <h2>{round.bonus ? BONUS_LABEL[round.bonus] : ROUND_LABEL[round.type]}</h2>
           <p className="muted">{round.type === 'drone' && !round.bonus ? DRONE_TEXT[variant] : DESCRIBE[round.type]}</p>
           <p className="muted small">{Math.round(round.seconds)} s</p>
@@ -377,7 +377,7 @@ export function Session() {
       {phase === 'round' && (
         <div className="row session-controls">
           <button className="btn" onClick={() => setPhase('paused')} aria-label="Pause">
-            ❚❚
+            <Icon name="pause" />
           </button>
           <div className="dock-slot" ref={setSlot} />
           <button className="btn small" onClick={() => finishRound(true)}>
@@ -425,7 +425,7 @@ function Summary({ results, ended, practiceToday, left, onKeepGoing, onOneMore }
           {streak.mode === 'daily' ? (
             streak.todayDone ? (
               <>
-                🔥 <strong>{streak.current}-day streak</strong>
+                <strong>{streak.current}-day streak</strong>
                 {streak.freezes > 0 && <span className="muted"> · {streak.freezes} freeze{streak.freezes > 1 ? 's' : ''} banked</span>}
               </>
             ) : (
@@ -433,7 +433,7 @@ function Summary({ results, ended, practiceToday, left, onKeepGoing, onOneMore }
             )
           ) : (
             <>
-              🔥 {streak.weekDays}/{streak.weeklyGoal} days this week · {streak.current}-week streak
+              {streak.weekDays}/{streak.weeklyGoal} days this week · {streak.current}-week streak
             </>
           )}
         </div>
@@ -450,7 +450,7 @@ function Summary({ results, ended, practiceToday, left, onKeepGoing, onOneMore }
           {results.map((r, i) => (
             <li key={i}>
               <span>
-                {r.bonus ? `${BONUS_ICON} ${BONUS_LABEL[r.bonus]}` : ROUND_LABEL[r.type]}
+                {r.bonus ? BONUS_LABEL[r.bonus] : ROUND_LABEL[r.type]}
               </span>
               <span className="muted">{r.n ? `${r.ok}/${r.n} (${Math.round((100 * r.ok) / r.n)}%)` : '—'}</span>
             </li>

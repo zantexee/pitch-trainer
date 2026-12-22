@@ -4,7 +4,6 @@ import { playNote, type Timbre, type Voice } from '../audio/synth';
 import { discardRecording, playRecording } from '../audio/recorder';
 import { midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE, notesInRange, pickNote } from '../lib/range';
-import { go } from '../lib/router';
 import { getSettings, updateSettings, useSettings } from '../lib/settings';
 import { useEngineStatus } from '../lib/useEngine';
 import { saveAttempt } from '../db/db';
@@ -20,10 +19,10 @@ import { dateKey } from '../engine/dates';
 import { CHECK } from '../engine/noteStats';
 import { weakness } from '../engine/weights';
 import { TIMBRES } from '../audio/synth';
-import { PitchTrace } from '../ui/PitchTrace';
-import { CentsNeedle } from '../ui/CentsNeedle';
+import { SingView } from '../ui/SingView';
 import { ResultCard } from '../ui/ResultCard';
 import { Dock } from '../ui/Dock';
+import { BackButton, Icon } from '../ui/Icon';
 
 // Pitch Match: a note plays → short gap → you sing it → score.
 
@@ -260,21 +259,23 @@ export function PitchMatch() {
     <main className="screen">
       {!embed && (
         <header className="bar">
-          <button className="btn ghost" onClick={() => go('/')}>
-            ‹ Home
-          </button>
+          <BackButton />
           <h2>Pitch Match</h2>
           <span className="muted small push">{tally.n > 0 && `${tally.ok}/${tally.n}`}</span>
         </header>
       )}
       <MicGate status={mic.status} error={mic.error}>
-        <div className="levels muted small">
-          ±{trial?.cold ? trial.tol : tol}¢ · hold {(trial?.cold ? trial.hold : hold) / 1000}s · gap {(trial?.cold ? trial.gap : gap) / 1000}s{!s.range && ' · default range (run the range finder)'}
-        </div>
         <section className="card">
-          <p className="instruction" aria-live="polite">
-            {instruction}
-          </p>
+          {phase !== 'result' && (
+            <p className="instruction" aria-live="polite">
+              {instruction}
+            </p>
+          )}
+          {(phase === 'ready' || phase === 'paused') && (
+            <div className="levels muted small">
+              ±{tol}¢ · hold {hold / 1000}s · gap {gap / 1000}s{!s.range && ' · default range (run the range finder)'}
+            </div>
+          )}
           {phase === 'ready' && (
             <button className="btn-huge" onClick={() => void runTrial()}>
               Start
@@ -287,21 +288,25 @@ export function PitchMatch() {
           )}
           {(phase === 'hear' || phase === 'gap' || phase === 'sing') && trial && (
             <>
-              <div className="target-note">
-                {phase === 'sing' && trial.earsOnly ? '?' : midiToName(trial.midi)}
-                {trial.cold ? <span className="badge">no-help check</span> : trial.earsOnly && <span className="badge">ears only</span>}
-                {trial.newSound && <span className="badge">new sound</span>}
-              </div>
-              <CentsNeedle state={phase === 'sing' ? live : null} toleranceCents={trial.tol} holdMs={trial.hold} hidden={trial.earsOnly} />
-              {trial.earsOnly ? (
-                <div className="trace hidden-trace" style={{ height: 200 }} />
-              ) : (
-                <PitchTrace a4={s.a4} targetHz={noteToFreq(trial.midi, s.a4)} toleranceCents={trial.tol} />
-              )}
+              <SingView
+                note={phase === 'sing' && trial.earsOnly ? '?' : midiToName(trial.midi)}
+                aside={
+                  <>
+                    {trial.cold ? <span className="badge">no-help check</span> : trial.earsOnly && <span className="badge">ears only</span>}
+                    {trial.newSound && <span className="badge">new sound</span>}
+                  </>
+                }
+                a4={s.a4}
+                targetHz={noteToFreq(trial.midi, s.a4)}
+                state={phase === 'sing' ? live : null}
+                toleranceCents={trial.tol}
+                holdMs={trial.hold}
+                hidden={trial.earsOnly}
+              />
               <Dock>
                 {!embed && (
                   <button className="btn" onClick={() => (abort.current?.abort(), setPhase('paused'))}>
-                    ❚❚ Pause
+                    <Icon name="pause" /> Pause
                   </button>
                 )}
                 <button className="btn grow" onClick={skip}>

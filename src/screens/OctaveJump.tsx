@@ -4,7 +4,6 @@ import { playNote, type Voice } from '../audio/synth';
 import { discardRecording, playRecording } from '../audio/recorder';
 import { midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE, REGISTER_LABEL, REGISTERS, type Register } from '../lib/range';
-import { go } from '../lib/router';
 import { getSettings, updateSettings, useSettings } from '../lib/settings';
 import { useEngineStatus } from '../lib/useEngine';
 import { saveAttempt } from '../db/db';
@@ -15,12 +14,12 @@ import type { AttemptScore, PitchSample } from '../pitch/scoring';
 import { listen, sleep } from '../modules/listen';
 import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
-import { PitchTrace } from '../ui/PitchTrace';
-import { CentsNeedle } from '../ui/CentsNeedle';
+import { SingView } from '../ui/SingView';
 import { ResultCard } from '../ui/ResultCard';
 import { Dock } from '../ui/Dock';
 import { useAutoStart, useEmbed } from '../lib/embed';
 import { nextRun } from '../lib/bests';
+import { BackButton, Icon } from '../ui/Icon';
 
 // Octave Jump: hear a note in one register, sing it in another without
 // hearing it first. Pitch class and octave are scored separately, then the
@@ -175,18 +174,18 @@ export function OctaveJump() {
     <main className="screen">
       {!embed && (
         <header className="bar">
-          <button className="btn ghost" onClick={() => go('/')}>
-            ‹ Home
-          </button>
+          <BackButton />
           <h2>Octave Jump</h2>
           <span className="muted small push">{tally.n > 0 && `${tally.ok}/${tally.n}`}</span>
         </header>
       )}
       <MicGate status={mic.status} error={mic.error}>
-        <div className="levels muted small">
-          Stage {effective.stage + 1}: {OCTAVE_STAGES[effective.stage]} · ±{leverValue(OJ_LEVERS, adaptive, 'tol') as number}¢
-          {effective.stage < stage && ' (your range limits higher stages)'}
-        </div>
+        {phase !== 'sing' && (
+          <div className="levels muted small">
+            Stage {effective.stage + 1}: {OCTAVE_STAGES[effective.stage]} · ±{leverValue(OJ_LEVERS, adaptive, 'tol') as number}¢
+            {effective.stage < stage && ' (your range limits higher stages)'}
+          </div>
+        )}
         <section className="card">
           {phase === 'ready' || phase === 'paused' ? (
             <>
@@ -197,20 +196,24 @@ export function OctaveJump() {
             </>
           ) : task ? (
             <>
-              <div className="oj-pair">
-                <div className={`oj-note ${phase === 'hear' ? 'active' : ''}`}>
-                  <span className="muted small">Hear</span>
-                  <strong>{midiToName(task.ref)}</strong>
-                  <span className="muted small">{REGISTER_LABEL[task.refReg]}</span>
+              {phase !== 'sing' && (
+                <div className="oj-pair">
+                  <div className={`oj-note ${phase === 'hear' ? 'active' : ''}`}>
+                    <span className="muted small">Hear</span>
+                    <strong>{midiToName(task.ref)}</strong>
+                    <span className="muted small">{REGISTER_LABEL[task.refReg]}</span>
+                  </div>
+                  <div className="oj-arrow">
+                    <Icon name={task.jump > 0 ? 'up' : 'down'} size={28} />
+                  </div>
+                  <div className={`oj-note ${phase === 'hear' ? '' : 'active'}`}>
+                    <span className="muted small">Sing</span>
+                    <strong>{midiToName(task.target)}</strong>
+                    <span className="muted small">{REGISTER_LABEL[task.targetReg]}</span>
+                  </div>
                 </div>
-                <div className="oj-arrow">{task.jump > 0 ? '↗' : '↘'}</div>
-                <div className={`oj-note ${phase === 'sing' ? 'active' : ''}`}>
-                  <span className="muted small">Sing</span>
-                  <strong>{midiToName(task.target)}</strong>
-                  <span className="muted small">{REGISTER_LABEL[task.targetReg]}</span>
-                </div>
-              </div>
-              <p className="instruction center" aria-live="polite">
+              )}
+              <p className="instruction" aria-live="polite">
                 {phase === 'hear' && 'Listen…'}
                 {phase === 'sing' && `Sing ${midiToName(task.target)} in ${regWord(task.targetReg)}: ${jumpWords(task)}`}
                 {phase === 'reveal' && `Here's the real ${midiToName(task.target)}`}
@@ -218,12 +221,23 @@ export function OctaveJump() {
               </p>
               {(phase === 'sing' || phase === 'hear') && (
                 <>
-                  <CentsNeedle state={phase === 'sing' ? liveState : null} toleranceCents={tol} holdMs={HOLD_MS} />
-                  <PitchTrace a4={s.a4} targetHz={noteToFreq(task.target, s.a4)} toleranceCents={tol} />
+                  <SingView
+                    note={phase === 'sing' ? midiToName(task.target) : undefined}
+                    aside={
+                      <span className="sing-degree">
+                        <Icon name={task.jump > 0 ? 'up' : 'down'} size={28} />
+                      </span>
+                    }
+                    a4={s.a4}
+                    targetHz={noteToFreq(task.target, s.a4)}
+                    state={phase === 'sing' ? liveState : null}
+                    toleranceCents={tol}
+                    holdMs={HOLD_MS}
+                  />
                   <Dock>
                     {!embed && (
                       <button className="btn" onClick={() => (abort.current?.abort(), setPhase('paused'))}>
-                        ❚❚ Pause
+                        <Icon name="pause" /> Pause
                       </button>
                     )}
                     <button className="btn grow" onClick={() => void runTrial()}>

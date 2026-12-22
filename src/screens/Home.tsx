@@ -7,19 +7,21 @@ import { streakNow, usePractice } from '../lib/practice';
 import { weeklySummary, MODULE_LABEL, type WeeklySummary } from '../lib/weekly';
 import { dateKey } from '../engine/dates';
 import { repairText } from '../engine/streaks';
-import { THEME_LABEL, themeFor } from '../engine/session';
+import { THEME_LABEL, themeFor, type Theme } from '../engine/session';
 import { GoalLine } from '../ui/GoalCard';
+import { Icon, type IconName } from '../ui/Icon';
+import { StreakStrokes } from '../ui/StreakStrokes';
 import { resumeSession, startSession } from './Session';
 
 const MINUTES = [2, 5, 10];
 
-// Three big doors on Home; everything else lives under "More".
+// Three exercises on Home; everything else lives under "More exercises".
 // `silent` ones aren't exercises themselves, so opening them doesn't turn sound on.
 const open = (x: { path: string; silent?: boolean }) => (x.silent ? go(x.path) : void openExercise(x.path));
-const TILES: { path: string; icon: string; label: string; silent?: boolean }[] = [
-  { path: '/scales', icon: '🎹', label: 'Scales & Drone' },
-  { path: '/ear', icon: '👂', label: 'Ear training', silent: true },
-  { path: '/match', icon: '🎯', label: 'Pitch Match' },
+const MAIN: { path: string; icon: IconName; label: string; silent?: boolean }[] = [
+  { path: '/match', icon: 'activity', label: 'Pitch Match' },
+  { path: '/scales', icon: 'piano', label: 'Scales & Drone' },
+  { path: '/ear', icon: 'ear', label: 'Ear training', silent: true },
 ];
 const MORE: { path: string; label: string; sub: string; silent?: boolean }[] = [
   { path: '/echo', label: 'Echo', sub: 'Hear a short tune, sing it back' },
@@ -29,6 +31,12 @@ const MORE: { path: string; label: string; sub: string; silent?: boolean }[] = [
   { path: '/progress', label: 'Progress', sub: 'Streak, calendar, weak spots', silent: true },
   { path: '/range', label: 'Voice range', sub: 'Re-test monthly' },
 ];
+const THEME_SUB: Record<Theme, string> = {
+  octave: 'One note, two registers',
+  drone: 'Long notes over a drone',
+  ear: 'Short rounds, mostly listening',
+  mystery: 'A bit of everything',
+};
 
 export function Home() {
   const s = useSettings();
@@ -62,82 +70,92 @@ export function Home() {
     else startSession(s.sessionMinutes, s.silentMode);
   };
 
+  const unit = streak.mode === 'daily' ? 'day' : 'week';
+
   return (
     <main className="screen home">
       <header className="home-head">
-        <div className="home-title">
-          <h1>Pitch Trainer</h1>
-          <span className="push" />
-          {streak.current > 0 && (
-            <button className="streak-pill big" onClick={() => go('/progress')} aria-label={`${streak.current} ${streak.mode === 'daily' ? 'day' : 'week'} streak`}>
-              🔥 {streak.current}
-            </button>
-          )}
-          <button className="btn ghost icon" onClick={() => go('/settings')} aria-label="Settings">
-            ⚙︎
-          </button>
-        </div>
+        <h1>Pitch Trainer</h1>
+        <button className="btn ghost icon push" onClick={() => go('/settings')} aria-label="Settings">
+          <Icon name="settings" size={26} />
+        </button>
       </header>
-      <>
-        <div className="theme-chip center-self">{THEME_LABEL[theme]}</div>
-        {resumable ? (
-          <button className="btn-huge" onClick={() => void start(true)}>
-            Continue
-            <span className="btn-sub">
-              {left} round{left === 1 ? '' : 's'} left
-            </span>
-          </button>
-        ) : (
-          <button className="btn-huge" onClick={() => void start(false)}>
-            Start
-            <span className="btn-sub">
-              {s.sessionMinutes} min{s.silentMode ? ' · silent' : ''}
-            </span>
-          </button>
-        )}
-        <div className="chips home-chips">
+
+      <section className="today-panel">
+        <div>
+          <h2>{THEME_LABEL[theme]}</h2>
+          <p>{THEME_SUB[theme]}</p>
+        </div>
+        <button className="today-streak" onClick={() => go('/progress')}>
+          <StreakStrokes log={practice.log} />
+          <span>{streak.current > 0 ? `${streak.current} ${unit}${streak.current === 1 ? '' : 's'} in a row` : 'No streak yet. Two minutes counts.'}</span>
+        </button>
+        <div className="today-length" role="group" aria-label="Session length">
           {MINUTES.map((m) => (
-            <button key={m} className={`chip ${s.sessionMinutes === m ? 'on' : ''}`} aria-pressed={s.sessionMinutes === m} onClick={() => updateSettings({ sessionMinutes: m })}>
+            <button key={m} className={s.sessionMinutes === m ? 'on' : ''} aria-pressed={s.sessionMinutes === m} onClick={() => updateSettings({ sessionMinutes: m })}>
               {m} min
             </button>
           ))}
-          <button className={`chip ${s.silentMode ? 'on' : ''}`} aria-pressed={s.silentMode} onClick={() => updateSettings({ silentMode: !s.silentMode })} title="Ear drills only, no singing">
-            🤫 Silent
-          </button>
         </div>
+        <button className="today-start" onClick={() => void start(resumable)}>
+          {resumable ? (
+            <>
+              <span>Continue</span>
+              <span className="today-sub">
+                {left} round{left === 1 ? '' : 's'} left
+              </span>
+            </>
+          ) : (
+            'Start'
+          )}
+        </button>
         {resumable && (
-          <button className="btn ghost" onClick={() => void start(false)}>
+          <button className="today-new" onClick={() => void start(false)}>
             Start a new {s.sessionMinutes} min session instead
           </button>
         )}
+      </section>
+
+      {streak.repair && <p className="repair">{repairText(streak.repair, Date.now())}</p>}
+      {streak.mode === 'daily' && !streak.todayDone && streak.current > 0 && !streak.repair && <p className="muted small">2 minutes today keeps your {streak.current}-day streak.</p>}
+
+      <button className="switch-row" role="switch" aria-checked={s.silentMode} onClick={() => updateSettings({ silentMode: !s.silentMode })}>
+        <span>
+          <strong>Silent</strong>
+          <span className="muted small">Ear drills only, no singing</span>
+        </span>
+        <span className="switch" aria-hidden="true" />
+      </button>
+
+      <nav className="rows" aria-label="Practice">
         {needsRange && (
-          <button className="btn ghost" onClick={() => void openExercise('/range')}>
-            🎤 Find my range · 1 min
+          <button className="list-row" onClick={() => void openExercise('/range')}>
+            <Icon name="mic" size={24} />
+            <span>Find my range · 1 min</span>
+            <Icon name="next" />
           </button>
         )}
-        {streak.repair && <p className="repair">{repairText(streak.repair, Date.now())}</p>}
-        {streak.mode === 'daily' && !streak.todayDone && streak.current > 0 && !streak.repair && <p className="muted small center">2 minutes today keeps your {streak.current}-day streak.</p>}
-      </>
-      <nav className="tiles" aria-label="Practice">
-        {TILES.map((t) => (
-          <button key={t.path} className="tile" onClick={() => open(t)}>
-            <span className="tile-icon" aria-hidden="true">
-              {t.icon}
-            </span>
-            <strong>{t.label}</strong>
+        {MAIN.map((t) => (
+          <button key={t.path} className="list-row" onClick={() => open(t)}>
+            <Icon name={t.icon} size={24} />
+            <span>{t.label}</span>
+            <Icon name="next" />
           </button>
         ))}
+        <button className="list-row" onClick={() => setMore(true)} aria-haspopup="dialog">
+          <Icon name="list" size={24} />
+          <span>More exercises</span>
+          <Icon name="next" />
+        </button>
       </nav>
-      <button className="btn ghost more-btn" onClick={() => setMore(true)} aria-haspopup="dialog">
-        More exercises ›
-      </button>
+
       {week && (week.thisWeek.minutes > 0 || week.lastWeek.minutes > 0) && (
-        <button className="card week-card" onClick={() => go('/progress')}>
+        <button className="week-card" onClick={() => go('/progress')}>
           <div className="week-row">
             <span>
               <strong>This week so far</strong>
             </span>
-            <span className="muted small">Progress ›</span>
+            <Icon name="next" />
           </div>
           <div className="week-stats">
             <span>
@@ -168,7 +186,7 @@ export function Home() {
             <div className="sheet-head">
               <strong>More</strong>
               <button className="btn ghost icon" onClick={() => setMore(false)} aria-label="Close">
-                ✕
+                <Icon name="close" />
               </button>
             </div>
             <nav className="sheet-list">
@@ -182,9 +200,6 @@ export function Home() {
           </div>
         </div>
       )}
-      <footer className="muted small center">
-        v{__APP_VERSION__} · {__BUILD_TIME__}
-      </footer>
     </main>
   );
 }

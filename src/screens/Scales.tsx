@@ -3,7 +3,6 @@ import { drone, engine } from '../audio';
 import { playNote, type Voice } from '../audio/synth';
 import { midiToName, noteToFreq } from '../lib/notes';
 import { DEFAULT_RANGE, fullSpan } from '../lib/range';
-import { go } from '../lib/router';
 import { getSettings, updateSettings, useSettings } from '../lib/settings';
 import { useEngineStatus } from '../lib/useEngine';
 import { saveAttempt } from '../db/db';
@@ -14,9 +13,9 @@ import { listen, sleep } from '../modules/listen';
 import { useSingingMic } from '../modules/useSingingMic';
 import { MicGate } from '../ui/MicGate';
 import { Keyboard } from '../ui/Keyboard';
-import { CentsNeedle } from '../ui/CentsNeedle';
-import { PitchTrace } from '../ui/PitchTrace';
+import { SingView } from '../ui/SingView';
 import { Dock } from '../ui/Dock';
+import { BackButton, Icon } from '../ui/Icon';
 
 // Scales menu: any major or minor scale. Tap its notes, let it play up and
 // down, or sing it: each note plays, then waits until you match it.
@@ -225,11 +224,9 @@ export function Scales() {
   const constantMode = s.headphones && s.scaleNoteSound === 'drone';
 
   return (
-    <main className="screen">
+    <main className="screen compact-sing">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')}>
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Scales</h2>
       </header>
 
@@ -309,14 +306,16 @@ export function Scales() {
             <Keyboard lo={kbLo} hi={kbHi} range={range} allowed={allowed} selected={cur ?? held} onPick={tap} />
           </>
         )}
-        <div className="scale-notes" aria-label={`${name} notes`}>
-          {seq.slice(0, 8).map((m, i) => (
-            <span key={m} className={`sn ${tab === 'sing' && idx != null && seq[idx] === m ? 'cur' : ''} ${tab === 'listen' && cur === m ? 'cur' : ''}`}>
-              <b>{midiToName(m).replace(/-?\d+$/, '')}</b>
-              <small>{degreeLabel(scaleOffsetsFor(type, i))}</small>
-            </span>
-          ))}
-        </div>
+        {!singing && (
+          <div className="scale-notes" aria-label={`${name} notes`}>
+            {seq.slice(0, 8).map((m, i) => (
+              <span key={m} className={`sn ${tab === 'sing' && idx != null && seq[idx] === m ? 'cur' : ''} ${tab === 'listen' && cur === m ? 'cur' : ''}`}>
+                <b>{midiToName(m).replace(/-?\d+$/, '')}</b>
+                <small>{degreeLabel(scaleOffsetsFor(type, i))}</small>
+              </span>
+            ))}
+          </div>
+        )}
       </section>
 
       {!singing && (
@@ -351,12 +350,12 @@ export function Scales() {
           <Dock>
             {phase !== 'playing' && (
               <button className="btn primary grow big" onClick={() => void playScale()}>
-                ▶ Play scale
+                <Icon name="play" /> Play scale
               </button>
             )}
             {(phase === 'playing' || held != null || droneOn) && (
               <button className="btn grow big stop" onClick={stopAll}>
-                ■ Stop
+                <Icon name="stop" /> Stop
               </button>
             )}
           </Dock>
@@ -392,14 +391,18 @@ export function Scales() {
             )}
             {(phase === 'hear' || phase === 'match') && cur != null && (
               <>
-                <div className="target-note">
-                  {midiToName(cur)} <span className="muted small">({degreeLabel(cur - tonic)})</span>
-                </div>
                 <p className="instruction center" aria-live="polite">
                   {phase === 'hear' ? 'Listen…' : constantMode ? 'Sing along and hold: it moves on when you match' : 'Your turn: sing it and hold'}
                 </p>
-                <CentsNeedle state={phase === 'match' ? liveState : null} toleranceCents={TOL} holdMs={HOLD_MS} />
-                <PitchTrace a4={s.a4} targetHz={noteToFreq(cur, s.a4)} toleranceCents={TOL} height={160} />
+                <SingView
+                  note={midiToName(cur)}
+                  aside={<span className="sing-degree">{degreeLabel(cur - tonic)}</span>}
+                  a4={s.a4}
+                  targetHz={noteToFreq(cur, s.a4)}
+                  state={phase === 'match' ? liveState : null}
+                  toleranceCents={TOL}
+                  holdMs={HOLD_MS}
+                />
                 <div className="sing-progress" aria-label={`Note ${idx! + 1} of ${seq.length}`}>
                   {seq.map((_m, i) => (
                     <span key={i} className={marks[i] === 'ok' ? 'ok' : marks[i] === 'skip' ? 'skip' : i === idx ? 'cur' : ''} />
@@ -408,14 +411,14 @@ export function Scales() {
                 <Dock>
                   {!constantMode && (
                     <button className="btn" onClick={replay}>
-                      ↻ Hear it
+                      <Icon name="replay" /> Hear it
                     </button>
                   )}
                   <button className="btn" onClick={skipNote}>
                     Skip note
                   </button>
                   <button className="btn grow stop" onClick={stopAll}>
-                    ■ Stop
+                    <Icon name="stop" /> Stop
                   </button>
                 </Dock>
               </>

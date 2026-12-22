@@ -5,12 +5,12 @@ import { playChime, playNote, TIMBRES, LOW_NOTE_MIDI, type Timbre } from '../aud
 import type { DroneMode } from '../audio/drone';
 import { calibrateNoiseGate, rms, DEFAULT_DETECTOR_SETTINGS } from '../pitch/detector';
 import { foldError, midiToName, nearestNote, noteToFreq, A4_MIN, A4_MAX } from '../lib/notes';
-import { go } from '../lib/router';
 import { updateSettings, useSettings } from '../lib/settings';
 import { useEngineTick } from '../lib/useEngine';
 import { keepAwake, wakeLockActive, wakeLockSupported } from '../lib/wakeLock';
 import { PitchTrace } from '../ui/PitchTrace';
 import type { LiveFrame } from '../pitch/live';
+import { BackButton, Icon } from '../ui/Icon';
 
 const fmt = (n: number | null | undefined, d = 1) => (n == null || !Number.isFinite(n) ? '—' : n.toFixed(d));
 const signed = (n: number, d = 0) => {
@@ -155,9 +155,7 @@ export function Diagnostics() {
   return (
     <main className="screen diag">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')} aria-label="Back">
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Diagnostics</h2>
       </header>
 
@@ -165,7 +163,7 @@ export function Diagnostics() {
         <div className="tip" role="status">
           <span>{tip}</span>
           <button className="btn ghost small" onClick={() => setTip(null)} aria-label="Dismiss tip">
-            ✕
+            <Icon name="close" />
           </button>
         </div>
       )}
@@ -202,13 +200,13 @@ export function Diagnostics() {
 
         <div className="row">
           <button className="btn primary" onClick={play}>
-            ▶ Play 1.2 s
+            <Icon name="play" /> Play 1.2 s
           </button>
           <button className={`btn ${droneOn ? 'on' : ''}`} aria-pressed={droneOn} onClick={() => (droneOn ? (drone.stop(), setDroneOn(false)) : setDroneOn(true))}>
-            {droneOn ? '■ Stop drone' : '∞ Drone'}
+            <Icon name={droneOn ? 'stop' : 'drone'} /> {droneOn ? 'Stop drone' : 'Drone'}
           </button>
           <button className="btn" onClick={() => playChime(engine)}>
-            ♪ Chime
+            <Icon name="note" /> Chime
           </button>
         </div>
 
@@ -237,11 +235,11 @@ export function Diagnostics() {
         <div className="row">
           {micInfo ? (
             <button className="btn on" onClick={stopMic}>
-              ■ Stop mic
+              <Icon name="stop" /> Stop mic
             </button>
           ) : (
             <button className="btn primary" onClick={startMic}>
-              🎤 Start mic
+              <Icon name="mic" /> Start mic
             </button>
           )}
           <button className="btn" onClick={calibrate} disabled={!micInfo || calibrating}>

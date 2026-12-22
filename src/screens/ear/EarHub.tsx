@@ -1,7 +1,7 @@
-import { go } from '../../lib/router';
 import { openExercise } from '../../lib/openExercise';
 import { useSettings } from '../../lib/settings';
 import { localDateKey } from '../../engine/ear';
+import { BackButton } from '../../ui/Icon';
 
 export function EarHub() {
   const s = useSettings();
@@ -10,9 +10,7 @@ export function EarHub() {
   return (
     <main className="screen">
       <header className="bar">
-        <button className="btn ghost" onClick={() => go('/')}>
-          ‹ Home
-        </button>
+        <BackButton />
         <h2>Ear training</h2>
       </header>
       <p className="muted small">Listening only, no singing. Works on a bus or in bed (with headphones).</p>
