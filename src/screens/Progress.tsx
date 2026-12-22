@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { calendarDays, shortDate } from '../i18n/dates';
 import { go } from '../lib/router';
 import { updateSettings, useSettings } from '../lib/settings';
 import { midiToName } from '../lib/notes';
@@ -120,7 +121,7 @@ function Calendar({ log, frozen, repaired }: { log: Record<string, number>; froz
       <h3>Calendar</h3>
       <div className="cal" role="img" aria-label="Practice calendar, last 16 weeks">
         <div className="cal-days muted">
-          {['M', '', 'W', '', 'F', '', 'S'].map((d, i) => (
+          {calendarDays().map((d, i) => (
             <span key={i}>{d}</span>
           ))}
         </div>
@@ -143,23 +144,28 @@ function Calendar({ log, frozen, repaired }: { log: Record<string, number>; froz
 }
 
 function WeekCard({ week }: { week: WeeklySummary }) {
-  const row = (label: string, a: string | number, b: string | number) => (
+  const { thisWeek: cur, sameDays: was } = week;
+  // Only gains are shown, against the same days last week.
+  const row = (label: string, a: number | null, b: number | null, unit = '') => (
     <div className="kv-row">
       <dt>{label}</dt>
       <dd>
-        {a} <span className="muted small">(last week {b})</span>
+        {a == null ? '—' : `${a}${unit}`}
+        {a != null && b != null && a > b && <span className="up small"> ↑{a - b}</span>}
       </dd>
     </div>
   );
+  const gained = cur.days > was.days || cur.minutes > was.minutes || cur.attempts > was.attempts || (cur.pct != null && was.pct != null && cur.pct > was.pct);
   return (
     <section className="card">
-      <h3>This week</h3>
+      <h3>This week so far</h3>
       <dl className="kv">
-        {row('Days', week.thisWeek.days, week.lastWeek.days)}
-        {row('Minutes', week.thisWeek.minutes, week.lastWeek.minutes)}
-        {row('Attempts', week.thisWeek.attempts, week.lastWeek.attempts)}
-        {row('Right', week.thisWeek.pct != null ? `${week.thisWeek.pct}%` : '—', week.lastWeek.pct != null ? `${week.lastWeek.pct}%` : '—')}
+        {row('Days', cur.days, was.days)}
+        {row('Minutes', cur.minutes, was.minutes)}
+        {row('Attempts', cur.attempts, was.attempts)}
+        {row('Right', cur.pct, was.pct, '%')}
       </dl>
+      {gained && <p className="muted small">↑ more than on the same days last week</p>}
       {week.improved && (
         <p className="muted small">
           Most improved: {MODULE_LABEL[week.improved.module] ?? week.improved.module}, {week.improved.from}% → {week.improved.to}%
@@ -337,7 +343,7 @@ function WeeklyTrend({
           <g key={w.ws}>
             <circle cx={x(i)} cy={y(w.v)} r={2.5} fill="var(--chart)" />
             <text x={x(i)} y={H - 2} fontSize={8} fill="var(--muted)" textAnchor={i === weeks.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}>
-              {new Date(startOfDayMs(w.ws)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {shortDate(new Date(startOfDayMs(w.ws)))}
             </text>
           </g>
         ))}

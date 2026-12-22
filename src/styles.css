@@ -52,9 +52,12 @@ body {
 .app {
   min-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
 }
 
 .screen {
+  width: 100%;
   max-width: 560px;
   margin: 0 auto;
   padding: 16px;
@@ -925,6 +928,15 @@ select {
 .center-chips {
   justify-content: center;
 }
+/* Home: length and Silent stay on one row, in Romanian too */
+.home-chips {
+  flex-wrap: nowrap;
+}
+.home-chips .chip {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
 .round-status {
   display: flex;
   flex-wrap: wrap;
@@ -1024,6 +1036,8 @@ select {
 .streak-pill.big {
   border: none;
   font-size: 1rem;
+  min-width: var(--tap);
+  min-height: var(--tap);
   padding: 6px 12px;
   cursor: pointer;
 }
@@ -1165,8 +1179,30 @@ select {
   padding: 10px 0 8px;
   background: linear-gradient(to bottom, transparent, var(--bg) 30%);
 }
-.session-controls .btn {
-  background: var(--surface-2);
+.session-controls {
+  flex-wrap: nowrap;
+}
+.dock-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+}
+/* The same bar outside sessions: Play, Stop, Skip or Next, always on screen (ui/Dock.tsx). */
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: 560px;
+  margin: auto auto calc(-1 * env(safe-area-inset-bottom));
+  padding: 14px 16px calc(10px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 25%);
+}
+.dock:empty {
+  display: none;
 }
 .toast {
   position: fixed;

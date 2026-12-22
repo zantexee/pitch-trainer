@@ -9,6 +9,8 @@ import { streakNow, todaySeconds, usePractice } from '../lib/practice';
 import { dateKey } from '../engine/dates';
 import { MIN_SECONDS } from '../engine/streaks';
 import { BONUS_LABEL, buildSession, DRONE_VARIANTS, extraRound, isEar, ROUND_LABEL, THEME_LABEL, type Round, type RoundResult, type RoundType, type SavedSession, type SessionPlan } from '../engine/session';
+import { DockCtx } from '../ui/Dock';
+import { MISS_MS } from '../ui/ResultCard';
 import { useSingingMic } from '../modules/useSingingMic';
 import { PitchMatch } from './PitchMatch';
 import { OctaveJump } from './OctaveJump';
@@ -108,6 +110,7 @@ export function Session() {
   const [wrap, setWrap] = useState(false);
   const [variant, setVariant] = useState<string>(() => DRONE_VARIANTS[Math.floor(Math.random() * DRONE_VARIANTS.length)]);
   const [ended, setEnded] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const status = useEngineStatus();
   const practice = usePractice();
   const startToday = useRef(todaySeconds());
@@ -234,6 +237,18 @@ export function Session() {
     updateSettings({ activeSession: { date: init.date, plan, index: nextIndex, remaining: plan.rounds[nextIndex].seconds, results: final } });
   }
 
+  // After ending early: pick up exactly where Home's "Continue" would.
+  function keepGoing() {
+    const saved = getSettings().activeSession;
+    if (!saved) return;
+    undoSnap.current = null;
+    setUndoable(false);
+    setIndex(saved.index);
+    setRemaining(saved.remaining);
+    setEnded(false);
+    setPhase('intro');
+  }
+
   function oneMore() {
     const extra = extraRound(plan, Math.random);
     const p = { ...plan, rounds: [...plan.rounds, extra] };
@@ -254,15 +269,19 @@ export function Session() {
         c.n++;
         if (t.ok) c.ok++;
         if (t.best) c.bests.push(t.best);
-        if (wrapRef.current) finishRoundRef.current();
+        if (wrapRef.current) finishRoundRef.current(t.ok);
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [index, variant, round?.bonus, round?.type],
   );
-  const finishRoundRef = useRef(() => {});
+  const finishRoundRef = useRef((_ok: boolean) => {});
   // ear rounds: finish once the answer feedback has shown; singing: after the result card
-  finishRoundRef.current = () => setTimeout(() => finishRound(), round && isEar(round.type) ? 1200 : 2200);
+  // (a miss gets its full reading time; Octave Jump plays the real note first)
+  finishRoundRef.current = (ok) => {
+    const sing = ok ? 2200 : MISS_MS - 100 + (round?.type === 'octave' ? 1400 : 0);
+    setTimeout(() => finishRound(), round && isEar(round.type) ? 1200 : sing);
+  };
 
   // Pause automatically on interruptions.
   useEffect(() => {
@@ -272,7 +291,7 @@ export function Session() {
   if (phase === 'summary')
     return (
       <>
-        <Summary plan={plan} results={results} ended={ended} startToday={startToday.current} practiceToday={practice.log[dateKey()] ?? 0} onOneMore={oneMore} />
+        <Summary results={results} ended={ended} practiceToday={practice.log[dateKey()] ?? 0} left={ended ? plan.rounds.length - (getSettings().activeSession?.index ?? plan.rounds.length) : 0} onKeepGoing={keepGoing} onOneMore={oneMore} />
         {undoable && ended && (
           <div className="toast bottom action" role="status">
             <span>Session ended</span>
@@ -329,9 +348,11 @@ export function Session() {
 
       {phase === 'round' && round && (
         <EmbedCtx.Provider value={embed}>
-          <div key={index} className="session-round">
-            {roundEl(round)}
-          </div>
+          <DockCtx.Provider value={slot}>
+            <div key={index} className="session-round">
+              {roundEl(round)}
+            </div>
+          </DockCtx.Provider>
         </EmbedCtx.Provider>
       )}
 
@@ -351,10 +372,11 @@ export function Session() {
       {phase === 'round' && (
         <div className="row session-controls">
           <button className="btn" onClick={() => setPhase('paused')} aria-label="Pause">
-            ❚❚ Pause
+            ❚❚
           </button>
-          <button className="btn grow" onClick={() => finishRound(true)}>
-            Next round ›
+          <div className="dock-slot" ref={setSlot} />
+          <button className="btn small" onClick={() => finishRound(true)}>
+            Skip round
           </button>
         </div>
       )}
@@ -363,7 +385,7 @@ export function Session() {
   );
 }
 
-function Summary({ plan, results, ended, practiceToday, onOneMore }: { plan: SessionPlan; results: RoundResult[]; ended: boolean; startToday: number; practiceToday: number; onOneMore: () => void }) {
+function Summary({ results, ended, practiceToday, left, onKeepGoing, onOneMore }: { results: RoundResult[]; ended: boolean; practiceToday: number; left: number; onKeepGoing: () => void; onOneMore: () => void }) {
   const streak = streakNow();
   results = results.filter((r) => r.type !== 'warmup');
   const n = results.reduce((a, r) => a + r.n, 0);
@@ -372,7 +394,6 @@ function Summary({ plan, results, ended, practiceToday, onOneMore }: { plan: Ses
   // one message per round: the last (biggest) best
   const bests = results.map((r) => r.bests[r.bests.length - 1]).filter((b): b is string => !!b);
   const pct = n ? Math.round((100 * ok) / n) : null;
-  const left = plan.rounds.length - results.length;
   const needMin = Math.ceil(Math.max(0, MIN_SECONDS - practiceToday) / 60);
   const best = [...results].filter((r) => r.n >= 3).sort((a, b) => b.ok / b.n - a.ok / a.n)[0];
   const weak = [...results].filter((r) => r.n >= 3).sort((a, b) => a.ok / a.n - b.ok / b.n)[0];
@@ -385,7 +406,13 @@ function Summary({ plan, results, ended, practiceToday, onOneMore }: { plan: Ses
           <div>
             <strong>{ended ? 'Nice work, saved for later' : 'Session done'}</strong>
             <div className="muted small">
-              {Math.max(1, Math.round(secs / 60))} min · {results.length} round{results.length === 1 ? '' : 's'} · {ok}/{n} right
+              {n > 0 ? (
+                <>
+                  {Math.max(1, Math.round(secs / 60))} min · {results.length} round{results.length === 1 ? '' : 's'} · {ok}/{n} right
+                </>
+              ) : (
+                'Nothing scored yet'
+              )}
             </div>
           </div>
         </div>
@@ -431,9 +458,15 @@ function Summary({ plan, results, ended, practiceToday, onOneMore }: { plan: Ses
         )}
         {ended && left > 0 && <p className="muted small">{left} round{left === 1 ? '' : 's'} left. Continue from Home any time today.</p>}
         <div className="row">
-          <button className="btn primary grow" onClick={onOneMore}>
-            One more round?
-          </button>
+          {ended && left > 0 ? (
+            <button className="btn primary grow" onClick={onKeepGoing}>
+              Keep going · {left} left
+            </button>
+          ) : (
+            <button className="btn primary grow" onClick={onOneMore}>
+              One more round?
+            </button>
+          )}
           <button className="btn" onClick={() => go('/')}>
             Done
           </button>

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLanguage } from './i18n';
 import { useRoute } from './lib/router';
 import { Home } from './screens/Home';
@@ -21,6 +21,7 @@ import { AudioGate } from './ui/AudioGate';
 import { usePracticeClock } from './lib/practice';
 import { Settings } from './screens/Settings';
 import { Onboarding } from './screens/Onboarding';
+import { DockCtx } from './ui/Dock';
 import { VoiceBreak } from './ui/VoiceBreak';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { isSettingsLoaded, useSettings } from './lib/settings';
@@ -49,6 +50,7 @@ export function App() {
   useLanguage();
   const s = useSettings();
   const screen = SCREENS[route];
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   // practice time counts on every training screen (not the sound lab)
   usePracticeClock(!!screen && route !== '/diagnostics');
 
@@ -79,8 +81,9 @@ export function App() {
   return (
     <div className="app">
       <ErrorBoundary resetKey={route}>
-        {screen ? <AudioGate key={route}>{screen()}</AudioGate> : top()}
+        <DockCtx.Provider value={dock}>{screen ? <AudioGate key={route}>{screen()}</AudioGate> : top()}</DockCtx.Provider>
       </ErrorBoundary>
+      <div className="dock" ref={setDock} />
       {singing && <VoiceBreak />}
     </div>
   );
