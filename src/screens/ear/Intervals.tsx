@@ -7,7 +7,7 @@ import { INTERVAL_INFO } from '../../engine/intervalInfo';
 import type { Timbre } from '../../audio/synth';
 import { useAutoStart } from '../../lib/embed';
 import { Dock } from '../../ui/Dock';
-import { bump, weakness, weightedPick } from '../../engine/weights';
+import { bump, pushRecent, recentWeakness, weightedPick } from '../../engine/weights';
 import { Answers, EAR_ADAPTIVE, EarShell, FeedbackLine, LEVEL_LEVER, playSeq, RoundPicker, RoundStatus, RoundSummaryCard, useLater, useRound, type Feedback } from './common';
 import type { Dimension } from '../../engine/roundStats';
 
@@ -54,7 +54,7 @@ export function Intervals() {
   function next() {
     const st = getSettings();
     const level = INTERVAL_LEVELS[leverValue(LEVERS, st.earInterval ?? initialState(LEVERS), 'level') as number];
-    const semis = weightedPick(level.intervals, (x) => weakness(st.intervalStats[INTERVAL_NAMES[x]]), Math.random);
+    const semis = weightedPick(level.intervals, (x) => recentWeakness(st.intervalRecent[INTERVAL_NAMES[x]], st.intervalStats[INTERVAL_NAMES[x]]), Math.random);
     const dir = level.dirs[Math.floor(Math.random() * level.dirs.length)];
     const base = 50 + Math.floor(Math.random() * Math.max(1, 79 - 50 - semis));
     const x: Q = { base, semis, dir, timbre: TIMBRES[Math.floor(Math.random() * TIMBRES.length)] };
@@ -72,7 +72,7 @@ export function Intervals() {
     if (!correct) later(() => play(q), 250); // hear it again knowing the answer
     const st = getSettings();
     const { state, change } = recordOutcome(st.earInterval ?? initialState(LEVERS), LEVERS, correct, EAR_ADAPTIVE);
-    updateSettings({ earInterval: state, intervalStats: bump(st.intervalStats, INTERVAL_NAMES[q.semis], correct) });
+    updateSettings({ earInterval: state, intervalStats: bump(st.intervalStats, INTERVAL_NAMES[q.semis], correct), intervalRecent: pushRecent(st.intervalRecent, INTERVAL_NAMES[q.semis], correct) });
     if (change) {
       const a = INTERVAL_LEVELS[change.from];
       const b = INTERVAL_LEVELS[change.to];

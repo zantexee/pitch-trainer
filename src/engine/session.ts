@@ -3,13 +3,14 @@ import { dayIndex } from './dates';
 // Session builder: one tap → a Daily Mix of 60–90 s rounds, a different
 // exercise each round, themed by day, with an occasional surprise bonus.
 
-export type RoundType = 'match' | 'octave' | 'ladder' | 'drone' | 'ear-degrees' | 'ear-hl' | 'ear-intervals' | 'ear-octave' | 'warmup';
+export type RoundType = 'match' | 'echo' | 'octave' | 'ladder' | 'drone' | 'ear-degrees' | 'ear-hl' | 'ear-intervals' | 'ear-octave' | 'warmup';
 export type DrillType = Exclude<RoundType, 'warmup'>;
 export type Theme = 'octave' | 'drone' | 'ear' | 'mystery';
 export type Bonus = 'hold' | 'ears-only' | 'reverse-scale' | 'note-of-day' | 'new-timbre';
 
 export const ROUND_LABEL: Record<RoundType, string> = {
   match: 'Pitch Match',
+  echo: 'Echo',
   octave: 'Octave Jump',
   ladder: 'Scale Ladder',
   drone: 'Drone challenge',
@@ -31,7 +32,7 @@ export const BONUS_LABEL: Record<Bonus, string> = {
 };
 
 export const EAR_TYPES: DrillType[] = ['ear-degrees', 'ear-hl', 'ear-intervals', 'ear-octave'];
-export const SING_TYPES: DrillType[] = ['match', 'octave', 'ladder', 'drone'];
+export const SING_TYPES: DrillType[] = ['match', 'echo', 'octave', 'ladder', 'drone'];
 export const isEar = (t: RoundType) => t.startsWith('ear-');
 
 export interface Round {
@@ -49,6 +50,7 @@ export interface SessionPlan {
 
 const BASE: Record<DrillType, number> = {
   match: 3,
+  echo: 2,
   octave: 2,
   ladder: 2,
   drone: 1.5,
@@ -75,7 +77,7 @@ export function themeWeights(theme: Theme, rand: () => number): Record<DrillType
     // Ear-led but not ear-only: about 45% singing. Hearing practice alone
     // doesn't make singing more accurate (Zarate et al. 2010).
     for (const t of EAR_TYPES) w[t] *= 1.5;
-    for (const t of SING_TYPES) w[t] *= 0.8;
+    for (const t of SING_TYPES) w[t] *= 0.65;
   } else {
     for (const t of Object.keys(w) as DrillType[]) w[t] = 0.5 + rand() * 3;
   }
@@ -92,6 +94,8 @@ export interface BuildOptions {
   noteOfDayPending?: boolean;
   /** start with a 60 s singing warm-up */
   warmup?: boolean;
+  /** today's no-help check isn't done yet: make sure there's a Pitch Match round for it (5+ min, not silent) */
+  checkPending?: boolean;
   /** chance of a surprise bonus round */
   bonusChance?: number;
 }
@@ -137,6 +141,7 @@ export function buildSession(o: BuildOptions): SessionPlan {
     while (sum3 > total + 30 && rounds.length > 2 && !rounds[rounds.length - 1].bonus) sum3 -= rounds.pop()!.seconds;
   }
   if (!o.silent && o.minutes >= 5) ensureSinging(rounds, weights, o.rand);
+  if (!o.silent && o.minutes >= 5 && o.checkPending) ensureMatch(rounds);
   return { theme, minutes: o.minutes, rounds, silent: !!o.silent };
 }
 
@@ -154,6 +159,16 @@ function ensureSinging(rounds: Round[], weights: Record<DrillType, number>, rand
     rounds[i] = { ...rounds[i], type: pick(pool, (t) => weights[t], rand) };
     sing++;
   }
+}
+
+/** Turn one ordinary round into Pitch Match if there is none, so the daily no-help check happens. */
+function ensureMatch(rounds: Round[]) {
+  if (rounds.some((r) => r.type === 'match' && !r.bonus)) return;
+  const open = rounds.map((_, i) => i).filter((i) => rounds[i].type !== 'warmup' && !rounds[i].bonus);
+  const clear = open.filter((i) => rounds[i - 1]?.type !== 'match' && rounds[i + 1]?.type !== 'match');
+  // a singing round if possible, so the ear/singing balance stays as it was
+  const at = clear.find((i) => !isEar(rounds[i].type)) ?? clear[0] ?? open[0];
+  if (at != null) rounds[at] = { ...rounds[at], type: 'match' };
 }
 
 function pick<T>(items: T[], w: (t: T) => number, rand: () => number): T {

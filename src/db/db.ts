@@ -5,6 +5,7 @@ import type { DroneMode } from '../audio/drone';
 import type { VoiceRange } from '../lib/range';
 import type { AdaptiveState } from '../engine/adaptive';
 import type { SavedSession } from '../engine/session';
+import type { Goal } from '../engine/goal';
 import type { Staircase } from '../engine/staircase';
 
 // All local data lives in IndexedDB. Nothing is uploaded anywhere.
@@ -28,6 +29,9 @@ export interface Settings {
   /** Notes Pitch Match has seen, with recent outcomes (for doubling and ears-only trials). */
   noteHistory: Record<string, boolean[]>;
   octaveJump: AdaptiveState | null;
+  echo: AdaptiveState | null;
+  /** recent Echo tunes per length (all notes right or not), for hiding the needle */
+  echoHistory: Record<string, boolean[]>;
   /** success per register pair, e.g. "chest→falsetto" */
   octaveStats: Record<string, { n: number; ok: number }>;
   ladder: AdaptiveState | null;
@@ -41,15 +45,22 @@ export interface Settings {
   hlStaircase: { state: Staircase; ts: number } | null;
   /** today's unaided Pitch Match check: how many of its trials are done */
   coldCheck: { date: string; done: number } | null;
+  /** singing goal on the no-help check */
+  goal: Goal | null;
+  /** don't suggest a goal before this day (after "Not now") */
+  goalSnooze: string | null;
   /** trials per ear-drill round; 0 = unlimited */
   earRoundLength: number;
   earDegree: AdaptiveState | null;
   earInterval: AdaptiveState | null;
   earOctave: AdaptiveState | null;
   noteOfDay: { date: string; midi: number; memorisedAt: number | null; result: { cents: number | null; octave: number; ts: number } | null } | null;
-  /** per scale degree / interval success, for weak-spot targeting */
+  /** per scale degree / interval success, all time (Progress grids) */
   degreeStats: Record<string, { n: number; ok: number }>;
   intervalStats: Record<string, { n: number; ok: number }>;
+  /** the last 10 answers per scale degree / interval: these steer weak-spot targeting */
+  degreeRecent: Record<string, boolean[]>;
+  intervalRecent: Record<string, boolean[]>;
   /** personal bests by key */
   bests: Record<string, number>;
   /** Daily Mix */
@@ -96,6 +107,8 @@ export const DEFAULT_SETTINGS: Settings = {
   droneHoldLevel: 0,
   noteHistory: {},
   octaveJump: null,
+  echo: null,
+  echoHistory: {},
   octaveStats: {},
   ladder: null,
   ladderTimed: false,
@@ -104,6 +117,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hlDelta: null,
   hlStaircase: null,
   coldCheck: null,
+  goal: null,
+  goalSnooze: null,
   earRoundLength: 20,
   earDegree: null,
   earInterval: null,
@@ -111,6 +126,8 @@ export const DEFAULT_SETTINGS: Settings = {
   noteOfDay: null,
   degreeStats: {},
   intervalStats: {},
+  degreeRecent: {},
+  intervalRecent: {},
   bests: {},
   sessionMinutes: 5,
   showTimer: false,

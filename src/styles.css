@@ -1816,3 +1816,48 @@ button:focus:not(:focus-visible) {
   color: var(--green);
   font-size: 0.7rem;
 }
+
+/* Echo: one box per note of the tune */
+.echo-notes {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.echo-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 68px;
+  min-height: 64px;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+}
+.echo-note b {
+  color: var(--text);
+}
+.echo-note small {
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+.echo-note.cur {
+  border-color: var(--green);
+  color: var(--green);
+}
+.echo-note.past {
+  opacity: 0.55;
+}
+.echo-note.ok {
+  border-color: var(--green);
+  color: var(--green);
+}
+.echo-note.low,
+.echo-note.high {
+  border-color: var(--amber);
+  color: var(--amber);
+}

@@ -8,6 +8,7 @@ import { weeklySummary, MODULE_LABEL, type WeeklySummary } from '../lib/weekly';
 import { dateKey } from '../engine/dates';
 import { repairText } from '../engine/streaks';
 import { THEME_LABEL, themeFor } from '../engine/session';
+import { GoalLine } from '../ui/GoalCard';
 import { resumeSession, startSession } from './Session';
 
 const MINUTES = [2, 5, 10];
@@ -21,6 +22,7 @@ const TILES: { path: string; icon: string; label: string; silent?: boolean }[] =
   { path: '/match', icon: '🎯', label: 'Pitch Match' },
 ];
 const MORE: { path: string; label: string; sub: string; silent?: boolean }[] = [
+  { path: '/echo', label: 'Echo', sub: 'Hear a short tune, sing it back' },
   { path: '/octave', label: 'Octave Jump', sub: 'Same note, another register' },
   { path: '/ladder', label: 'Scale Ladder', sub: 'Sing up and down the scale' },
   { path: '/drone', label: 'Drone', sub: 'Holds, intervals, slides' },
@@ -159,6 +161,7 @@ export function Home() {
           )}
         </button>
       )}
+      <GoalLine />
       {more && (
         <div className="sheet-backdrop" onClick={() => setMore(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-label="More exercises" onClick={(e) => e.stopPropagation()}>
